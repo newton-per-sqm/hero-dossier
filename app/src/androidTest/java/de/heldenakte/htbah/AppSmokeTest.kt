@@ -35,11 +35,11 @@ class AppSmokeTest {
         val context = compose.activity.applicationContext
         val pdf = File(context.cacheDir, "smoke-character.pdf")
         val example = AppStore(context).data.heroes.first { it.profile.name == "Mara Falk" }
-        pdf.outputStream().use { writeCharacterPdf(example, it) }
+        pdf.outputStream().use { writeCharacterPdf(context, example, it) }
         assertTrue(pdf.length() > 1000)
         PdfRenderer(ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer -> assertTrue(renderer.pageCount >= 1) }
         val longPdf = File(context.cacheDir, "smoke-long-character.pdf")
-        longPdf.outputStream().use { writeCharacterPdf(example.copy(profile = example.profile.copy(notes = "Lange Spielnotiz. ".repeat(900))), it) }
+        longPdf.outputStream().use { writeCharacterPdf(context, example.copy(profile = example.profile.copy(notes = "Lange Spielnotiz. ".repeat(900))), it) }
         PdfRenderer(ParcelFileDescriptor.open(longPdf, ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer -> assertTrue(renderer.pageCount > 1) }
     }
 }

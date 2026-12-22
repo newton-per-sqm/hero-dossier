@@ -29,4 +29,25 @@ class LocalizationTest {
             AppLocale.language = previous
         }
     }
+
+    @Test fun roleCatalogueWorksInBothLanguagesAndWithExistingCharacters() {
+        val previous = AppLocale.language
+        try {
+            assertTrue(roleCatalog.values.sumOf { it.size } >= 80)
+            val pilot = roleCatalog.getValue(RoleCategory.TRAVEL).first()
+            assertTrue(pilot.matches("Pilot"))
+            assertEquals(RoleCategory.TRAVEL, roleCategory(pilot.german))
+            assertEquals(RoleCategory.TRAVEL, roleCategory(pilot.english))
+            assertEquals(RoleCategory.EXPLORATION, roleCategory("Kartografin"))
+            AppLocale.language = "de"
+            val hero = Hero(profile = Profile(profession = pilot.german))
+            assertTrue("Orientierung" in Rules.suggestions(hero, Group.WISSEN))
+            AppLocale.language = "en"
+            assertTrue("Navigation" in Rules.suggestions(hero, Group.WISSEN))
+            assertEquals("2W10", Weapon().formula("de"))
+            assertEquals("2D10", Weapon().formula("en"))
+        } finally {
+            AppLocale.language = previous
+        }
+    }
 }

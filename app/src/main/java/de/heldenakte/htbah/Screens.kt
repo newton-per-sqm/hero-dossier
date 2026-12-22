@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -98,23 +99,36 @@ fun RulesScreen(initial: String?) {
 }
 
 @Composable
-fun ExportScreen(hero: Hero, pdf: () -> Unit, export: () -> Unit, onImport: () -> Unit) = Page {
+fun ExportScreen(hero: Hero, pdf: (String) -> Unit, export: () -> Unit, onImport: () -> Unit) = Page {
+    var pdfLanguage by rememberSaveable { mutableStateOf(AppLocale.language) }
     Title(tr("Teilen & Export", "Share & export"), tr("Charakterbogen und portable Charakterdaten", "Character sheet and portable character data"))
     HeroHeader(hero)
     Panel {
-        Text(tr("Druckansicht · A4", "Print view · A4"), fontWeight = FontWeight.SemiBold)
-        Text(hero.displayName, fontSize = 23.sp)
-        Small(tr("${hero.lifePoints}/${Rules.maxLife(hero)} LP · ${Rules.spent(hero)} / ${Rules.budget(hero)} FP", "${hero.lifePoints}/${Rules.maxLife(hero)} HP · ${Rules.spent(hero)} / ${Rules.budget(hero)} SP"))
-        Group.entries.forEach { g ->
-            Text(tr("${g.title} ${Rules.aptitude(hero, g)} · ${Rules.remainingFlash(hero, g)}/${Rules.maxFlash(hero, g)} GBP", "${g.title} ${Rules.aptitude(hero, g)} · ${Rules.remainingFlash(hero, g)}/${Rules.maxFlash(hero, g)} IP"), color = groupColor(g), fontWeight = FontWeight.SemiBold)
-            hero.skills.filter { it.group == g }.forEach { skill -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(skill.name, Modifier.weight(1f)); Text(Rules.skillValue(hero, skill).toString()) } }
+        Text(tr("How to be a Hero · Originalbogen (A4)", "How to be a Hero · Original sheet (A4)"), fontWeight = FontWeight.SemiBold)
+        Small(tr("Der Originalbogen wird mit deinen Charakterdaten ausgefüllt. Zusätzliche Fähigkeiten und lange Einträge erscheinen auf Folgeseiten.", "The original sheet is completed with your character data. Additional skills and long entries appear on subsequent pages."))
+        Small(tr("PDF-Sprache", "PDF language"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = pdfLanguage == "de", onClick = { pdfLanguage = "de" }, label = { Text("Deutsch") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = pdfLanguage == "en", onClick = { pdfLanguage = "en" }, label = { Text("English") }, modifier = Modifier.weight(1f))
         }
-        Small(tr("Der vollständige PDF-Bogen enthält den Steckbrief, das Porträt, die Ausrüstung, Vor- und Nachteile und Anmerkungen. Lange Einträge werden auf Folgeseiten umgebrochen.", "The complete PDF sheet includes the profile, portrait, equipment, advantages, disadvantages and notes. Long entries wrap onto additional pages."))
     }
-    Button(onClick = pdf, modifier = Modifier.fillMaxWidth()) { Text(tr("PDF speichern", "Save PDF")) }
+    Button(onClick = { pdf(pdfLanguage) }, modifier = Modifier.fillMaxWidth()) { Text(tr("PDF speichern", "Save PDF")) }
     Section(tr("Charakterdaten", "Character data"))
     Small(tr("Das portable JSON-Paket enthält das Profilbild, Fähigkeiten, Inventar, Spielwerte und Würfelverlauf.", "The portable JSON package contains the portrait, skills, inventory, game state and roll history."))
     TwoActions(tr("Exportieren", "Export"), export, tr("Importieren", "Import"), onImport)
+    Panel {
+        Text(tr("Spielwerte", "Game stats"), fontWeight = FontWeight.SemiBold)
+        Small(tr("${hero.lifePoints}/${Rules.maxLife(hero)} LP · ${Rules.spent(hero)} / ${Rules.budget(hero)} FP", "${hero.lifePoints}/${Rules.maxLife(hero)} HP · ${Rules.spent(hero)} / ${Rules.budget(hero)} SP"))
+        Group.entries.forEach { g ->
+            Text(tr("${g.title} ${Rules.aptitude(hero, g)} · ${Rules.remainingFlash(hero, g)}/${Rules.maxFlash(hero, g)} GBP", "${g.title} ${Rules.aptitude(hero, g)} · ${Rules.remainingFlash(hero, g)}/${Rules.maxFlash(hero, g)} IP"), color = groupColor(g), fontWeight = FontWeight.SemiBold)
+            hero.skills.filter { it.group == g }.forEach { skill ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(skill.name, Modifier.weight(1f))
+                    Text(Rules.skillValue(hero, skill).toString())
+                }
+            }
+        }
+    }
 }
 
 @Composable

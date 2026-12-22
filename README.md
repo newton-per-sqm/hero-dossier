@@ -7,12 +7,13 @@ An unofficial, offline Android character manager for the **How to be a Hero** ta
 ## Features
 
 - Seven-step character creator with contextual rules, point-allocation guidance and skill suggestions.
+- Searchable, bilingual occupation and role catalogue with contextual skill suggestions and custom roles.
 - Character portraits, appearance, background and personality.
 - Custom skills, advantages, disadvantages and agreed compensation linking them.
 - Interactive character sheet with health, inspiration points and dice checks.
 - Custom weapons with linked attack skills, damage dice and modifiers.
 - Quick rules, campaign management and session notes.
-- PDF character sheets and portable JSON character packages.
+- Completed original HTBAH A4 character sheets in German or English, with additional pages for longer entries, and portable JSON character packages.
 - German and English interface, examples, dice results, rule summaries and PDF labels.
 
 The app works offline and stores data on your device. Settings allow you to select the system language, German or English. Existing character names and custom descriptions retain the language in which you entered them.
@@ -33,7 +34,7 @@ The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Run instrumenta
 
 ## Automated releases
 
-GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.2.1`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
+GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.3.0`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
 
 The isolated signing job uses the original project's private key from the encrypted repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`, preserving update compatibility with earlier Heldenakte installations. It verifies the published signing certificate and rejects debuggable APKs. Local production builds can use the same ignored `.local-signing/debug.keystore`. Keep the key private and back it up securely.
 
@@ -44,6 +45,8 @@ Character imports are checked on a worker thread for file size, JSON depth, coll
 Hero Dossier uses the HTBAH rules and a versioned character data format. The app rounds the critical success and failure intervals down to whole die faces; 1 and 100 are always critical. Custom or situational effects can be recorded and reflected in manual modifiers.
 
 Based on the How to be a Hero e. V. and wiki community's [rulebook](https://howtobeahero.de), PDF edition dated 21 December 2026. The underlying wiki texts are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The in-app summaries are adaptations. This is an independent, unofficial project.
+
+The PDF export uses the original [German character sheet](https://howtobeahero.de/index.php/Datei:How_to_be_a_Hero_Charakterbogen.pdf) (Blackcat2447) and [English character sheet](https://howtobeahero.de/index.php/Datei:How_to_be_a_Hero_Charakterbogen_en.pdf) (Murmelgrumpf), provided by How to be a Hero e. V. and the wiki community under CC BY-NC-SA 4.0. The templates are rendered as 300 dpi backgrounds without interactive fields and completed with the app's calculated values and supplementary pages.
 
 ## License
 

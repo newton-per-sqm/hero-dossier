@@ -78,6 +78,7 @@ private fun HeldenApp(store: AppStore) {
     var request by remember { mutableStateOf(RollRequest()) }
     var portraitTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPdfLanguage by rememberSaveable { mutableStateOf(AppLocale.language) }
     var settings by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     val current = store.hero(heroId)
@@ -137,7 +138,8 @@ private fun HeldenApp(store: AppStore) {
     }
     val pdfExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val hero = store.hero(pendingExport); pendingExport = null
-        if (uri != null && hero != null) scope.launch { runCatching { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { writeCharacterPdf(hero, it) } ?: error(tr("Datei konnte nicht geschrieben werden.", "Could not write the file.")) } }.onSuccess { store.notify(tr("PDF gespeichert.", "PDF saved.")) }.onFailure { store.notify(tr("PDF-Export fehlgeschlagen: ${it.localizedMessage}", "PDF export failed: ${it.localizedMessage}")) } }
+        val language = pendingPdfLanguage
+        if (uri != null && hero != null) scope.launch { runCatching { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { writeCharacterPdf(context, hero, it, language) } ?: error(tr("Datei konnte nicht geschrieben werden.", "Could not write the file.")) } }.onSuccess { store.notify(tr("PDF gespeichert.", "PDF saved.")) }.onFailure { store.notify(tr("PDF-Export fehlgeschlagen: ${it.localizedMessage}", "PDF export failed: ${it.localizedMessage}")) } }
     }
     val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val hero = store.hero(pendingExport); pendingExport = null
@@ -172,7 +174,11 @@ private fun HeldenApp(store: AppStore) {
                 "dice" -> key(request) { DiceScreen(request, store, ::startRoll, ::resetDice) }
                 "rules" -> RulesScreen(ruleId)
                 "campaign" -> CampaignScreen(store, ::openHero)
-                "export" -> if (current != null) ExportScreen(current, { pendingExport = current.id; pdfExport.launch("${safeFileName(current.displayName)}.pdf") }, { pendingExport = current.id; jsonExport.launch("${safeFileName(current.displayName)}.heldenakte.json") }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) else Text(tr("Kein Charakter ausgewählt.", "No character selected."), Modifier.padding(16.dp))
+                "export" -> if (current != null) ExportScreen(current, { language ->
+                    pendingExport = current.id
+                    pendingPdfLanguage = language
+                    pdfExport.launch("${safeFileName(current.displayName)}_HTBAH_$language.pdf")
+                }, { pendingExport = current.id; jsonExport.launch("${safeFileName(current.displayName)}.heldenakte.json") }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) else Text(tr("Kein Charakter ausgewählt.", "No character selected."), Modifier.padding(16.dp))
                 else -> HomeScreen(store, { openHero(store.createHero()) }, ::openHero, { openHero(store.seedExample()) }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
             }
         }

@@ -83,7 +83,9 @@ data class Weapon(
     val group: Group = Group.HANDELN,
     val attackSkillId: String? = null
 ) {
-    val formula: String get() = tr("${dice}W10", "${dice}D10") + when {
+    val formula: String get() = formula(AppLocale.language)
+
+    fun formula(language: String): String = (if (language == "de") "${dice}W10" else "${dice}D10") + when {
         bonus > 0 -> " + $bonus"
         bonus < 0 -> " − ${-bonus.toLong()}"
         else -> ""

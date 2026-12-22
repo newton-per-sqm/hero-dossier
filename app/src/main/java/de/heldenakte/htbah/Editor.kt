@@ -1,6 +1,8 @@
 package de.heldenakte.htbah
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -51,6 +53,7 @@ fun EditorScreen(hero: Hero, edit: HeroEdit, portrait: () -> Unit, finish: () ->
 
 @Composable
 private fun ConceptEditor(hero: Hero, edit: HeroEdit) = Page {
+    var choosingRole by remember { mutableStateOf(false) }
     Title(tr("Deine Idee", "Your idea"), tr("In welcher Welt lebt dein Charakter?", "What world does your character live in?"))
     Tip(tr("Wie finde ich ein Konzept?", "How do I find a concept?"), tr("Überlege dir zuerst Rolle, Setting und Erfahrungen. Eine Kartografin braucht vielleicht Orientierung und Wahrnehmung; eine Ärztin medizinisches Wissen und Menschenkenntnis.", "Start with role, setting and experiences. A cartographer may need navigation and perception; a doctor may need medicine and insight."))
     val settings = listOf(tr("Historisch", "Historical"), "Fantasy", "Modern", "Science-Fiction")
@@ -59,11 +62,51 @@ private fun ConceptEditor(hero: Hero, edit: HeroEdit) = Page {
     } } }
     Field(tr("Eigenes Setting", "Custom setting"), hero.profile.setting, { v -> edit { it.copy(profile = it.profile.copy(setting = v)) } })
     Field(tr("Beruf / Rolle", "Occupation / role"), hero.profile.profession, { v -> edit { it.copy(profile = it.profile.copy(profession = v)) } })
-    Field(tr("Charakteridee", "Character concept"), hero.profile.idea, { v -> edit { it.copy(profile = it.profile.copy(idea = v)) } }, multiline = true)
-    Section("Inspiration")
-    listOf(tr("Kartograf/in", "Cartographer"), tr("Heiler/in", "Healer"), tr("Ermittler/in", "Investigator"), tr("Handwerker/in", "Craftsperson")).chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { role -> AssistChip(onClick = { edit { it.copy(profile = it.profile.copy(profession = role)) } }, label = { Text(role) }, modifier = Modifier.weight(1f)) } }
+    OutlinedButton(onClick = { choosingRole = true }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.Search, null)
+        Spacer(Modifier.width(8.dp))
+        Text(tr("Berufe und Rollen durchsuchen", "Browse occupations and roles"))
     }
+    Field(tr("Charakteridee", "Character concept"), hero.profile.idea, { v -> edit { it.copy(profile = it.profile.copy(idea = v)) } }, multiline = true)
+    if (choosingRole) RolePicker(hero.profile.profession, { choosingRole = false }) { role ->
+        edit { it.copy(profile = it.profile.copy(profession = role)) }
+        choosingRole = false
+    }
+}
+
+@Composable
+private fun RolePicker(selected: String, close: () -> Unit, choose: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val matches = roleCatalog.mapValues { (_, roles) -> roles.filter { it.matches(query.trim()) } }
+        .filterValues { it.isNotEmpty() }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Beruf / Rolle auswählen", "Choose occupation / role")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(tr("Beruf suchen", "Search occupations"), query, { query = it })
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                    if (matches.isEmpty()) item {
+                        Small(tr("Keine passende Rolle gefunden. Eigene Berufe kannst du im Textfeld eintragen.", "No matching role. You can enter a custom occupation in the text field."))
+                    }
+                    matches.forEach { (category, roles) ->
+                        item {
+                            Text(category.title, modifier = Modifier.padding(vertical = 8.dp),
+                                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        items(roles) { role ->
+                            TextButton(onClick = { choose(role.title) }, modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(role.title, Modifier.weight(1f))
+                                if (role.title == selected) Icon(Icons.Default.Check, null)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(tr("Schließen", "Close")) } }
+    )
 }
 
 @Composable

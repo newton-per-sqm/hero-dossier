@@ -94,25 +94,48 @@ object Rules {
     } else hero
 
     fun suggestions(hero: Hero, group: Group): List<String> {
-        val role = hero.profile.profession.lowercase()
-        val byRole = when {
-            listOf("kartogra", "entdeck", "jäger", "förster", "expedition", "cartogra", "explor", "hunter", "forester").any { it in role } -> listOf(
+        val byRole = when (roleCategory(hero.profile.profession)) {
+            RoleCategory.EXPLORATION -> listOf(
                 listOf(tr("Klettern", "Climbing"), tr("Schleichen", "Stealth"), tr("Schwimmen", "Swimming"), tr("Reiten", "Riding"), tr("Bogenschießen", "Archery")),
                 listOf(tr("Orientierung", "Navigation"), tr("Spurenlesen", "Tracking"), tr("Geografie", "Geography"), tr("Pflanzenkunde", "Botany"), tr("Wahrnehmung", "Perception")),
                 listOf(tr("Verhandeln", "Negotiation"), tr("Menschenkenntnis", "Insight"), tr("Überzeugen", "Persuasion"), tr("Beruhigen", "Calming")))
-            listOf("heil", "arzt", "medizin", "healer", "doctor", "medic").any { it in role } -> listOf(
+            RoleCategory.MEDICINE -> listOf(
                 listOf(tr("Erste Hilfe", "First aid"), tr("Geschicklichkeit", "Dexterity"), tr("Ausweichen", "Dodging")),
                 listOf(tr("Medizin", "Medicine"), tr("Anatomie", "Anatomy"), tr("Pflanzenkunde", "Botany"), tr("Diagnostik", "Diagnosis")),
                 listOf(tr("Beruhigen", "Calming"), tr("Menschenkenntnis", "Insight"), tr("Überzeugen", "Persuasion")))
-            listOf("ermitt", "detektiv", "poliz", "investigat", "detective", "police").any { it in role } -> listOf(
+            RoleCategory.INVESTIGATION -> listOf(
                 listOf(tr("Schleichen", "Stealth"), tr("Schießen", "Shooting"), tr("Verfolgung", "Pursuit")),
                 listOf(tr("Wahrnehmung", "Perception"), tr("Recherche", "Research"), tr("Spurenlesen", "Tracking")),
                 listOf(tr("Befragen", "Interviewing"), tr("Menschenkenntnis", "Insight"), tr("Überzeugen", "Persuasion")))
-            listOf("handwerk", "mechan", "techn", "craft", "engineer").any { it in role } -> listOf(
+            RoleCategory.TECHNOLOGY -> listOf(
                 listOf(tr("Handwerk", "Crafting"), tr("Reparieren", "Repair"), tr("Geschicklichkeit", "Dexterity")),
                 listOf(tr("Technik", "Engineering"), tr("Materialkunde", "Materials knowledge"), tr("Mathematik", "Mathematics")),
                 listOf(tr("Verhandeln", "Negotiation"), tr("Überzeugen", "Persuasion"), tr("Kontakte", "Contacts")))
-            else -> listOf(listOf(tr("Klettern", "Climbing"), tr("Ausweichen", "Dodging"), tr("Schleichen", "Stealth"), tr("Kämpfen", "Combat")),
+            RoleCategory.SECURITY -> listOf(
+                listOf(tr("Nahkampf", "Melee combat"), tr("Schießen", "Shooting"), tr("Ausweichen", "Dodging"), tr("Athletik", "Athletics")),
+                listOf(tr("Taktik", "Tactics"), tr("Waffenkunde", "Weapon knowledge"), tr("Wahrnehmung", "Perception")),
+                listOf(tr("Einschüchtern", "Intimidation"), tr("Führung", "Leadership"), tr("Deeskalation", "De-escalation")))
+            RoleCategory.KNOWLEDGE -> listOf(
+                listOf(tr("Geschicklichkeit", "Dexterity"), tr("Experimentieren", "Experimentation"), tr("Ausweichen", "Dodging")),
+                listOf(tr("Recherche", "Research"), tr("Fachwissen", "Expertise"), tr("Geschichte", "History"), tr("Sprachen", "Languages")),
+                listOf(tr("Lehren", "Teaching"), tr("Argumentieren", "Reasoning"), tr("Überzeugen", "Persuasion")))
+            RoleCategory.SOCIETY -> listOf(
+                listOf(tr("Geschicklichkeit", "Dexterity"), tr("Reiten", "Riding"), tr("Ausweichen", "Dodging")),
+                listOf(tr("Etikette", "Etiquette"), tr("Wirtschaft", "Economics"), tr("Recht", "Law"), tr("Sprachen", "Languages")),
+                listOf(tr("Verhandeln", "Negotiation"), tr("Überzeugen", "Persuasion"), tr("Menschenkenntnis", "Insight"), tr("Kontakte", "Contacts")))
+            RoleCategory.ARTS -> listOf(
+                listOf(tr("Geschicklichkeit", "Dexterity"), tr("Tanzen", "Dancing"), tr("Kunsthandwerk", "Artistic craft")),
+                listOf(tr("Kultur", "Culture"), tr("Kunstgeschichte", "Art history"), tr("Komposition", "Composition")),
+                listOf(tr("Darstellen", "Performance"), tr("Unterhalten", "Entertaining"), tr("Überzeugen", "Persuasion")))
+            RoleCategory.UNDERWORLD -> listOf(
+                listOf(tr("Schleichen", "Stealth"), tr("Schlösser knacken", "Lockpicking"), tr("Ausweichen", "Dodging")),
+                listOf(tr("Wahrnehmung", "Perception"), tr("Sicherheitssysteme", "Security systems"), tr("Unterweltkenntnis", "Underworld knowledge")),
+                listOf(tr("Täuschen", "Deception"), tr("Feilschen", "Haggling"), tr("Kontakte", "Contacts")))
+            RoleCategory.TRAVEL -> listOf(
+                listOf(tr("Fahrzeug steuern", "Vehicle operation"), tr("Reparieren", "Repair"), tr("Reaktionsvermögen", "Reflexes")),
+                listOf(tr("Orientierung", "Navigation"), tr("Wetterkunde", "Meteorology"), tr("Technik", "Engineering")),
+                listOf(tr("Koordination", "Coordination"), tr("Führung", "Leadership"), tr("Verhandeln", "Negotiation")))
+            RoleCategory.GENERAL -> listOf(listOf(tr("Klettern", "Climbing"), tr("Ausweichen", "Dodging"), tr("Schleichen", "Stealth"), tr("Kämpfen", "Combat")),
                 listOf(tr("Wahrnehmung", "Perception"), tr("Orientierung", "Navigation"), tr("Fachwissen", "Expertise"), tr("Recherche", "Research")),
                 listOf(tr("Überzeugen", "Persuasion"), tr("Menschenkenntnis", "Insight"), tr("Verhandeln", "Negotiation"), tr("Täuschen", "Deception")))
         }

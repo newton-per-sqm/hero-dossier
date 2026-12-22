@@ -15,13 +15,18 @@ class CreationTest {
     }
 
     @Test fun customCharacterAndAgreementsAreSaved() {
+        val characterName = "Ada Test ${System.currentTimeMillis()}"
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
         }
         tap(tr("Neuer Charakter", "New character"))
         compose.onNodeWithText(tr("Deine Idee", "Your idea")).assertExists()
+        tap(tr("Berufe und Rollen durchsuchen", "Browse occupations and roles"))
+        dialogField(tr("Beruf suchen", "Search occupations"), "Astro")
+        tap(tr("Astronaut/in", "Astronaut"))
+        compose.onNodeWithText(tr("Astronaut/in", "Astronaut")).assertExists()
         compose.onNodeWithText(tr("Weiter", "Next")).performClick()
-        dialogField("Name", "Ada Test")
+        dialogField("Name", characterName)
         compose.onNodeWithText(tr("Weiter", "Next")).performClick()
         compose.onNodeWithText(tr("Weiter", "Next")).performClick()
         tap(tr("Fähigkeit hinzufügen", "Add skill"))
@@ -46,7 +51,8 @@ class CreationTest {
         dialogField(tr("Bonus / Malus", "Bonus / penalty"), "3")
         compose.onNodeWithText(tr("Speichern", "Save")).performClick()
         compose.onNodeWithText(tr("4W10 + 3", "4D10 + 3")).assertExists()
-        val loaded = AppStore(compose.activity.applicationContext).data.heroes.first { it.profile.name == "Ada Test" }
+        val loaded = AppStore(compose.activity.applicationContext).data.heroes.first { it.profile.name == characterName }
+        assertEquals(tr("Astronaut/in", "Astronaut"), loaded.profile.profession)
         assertEquals(40, Rules.spent(loaded)); assertEquals(430, Rules.budget(loaded)); assertEquals(110, Rules.maxLife(loaded))
         assertEquals(loaded.disadvantages.single().id, loaded.advantages.single().compensates)
         assertEquals(tr("4W10 + 3", "4D10 + 3"), loaded.inventory.single().weapon?.formula)
