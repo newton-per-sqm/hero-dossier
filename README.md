@@ -24,6 +24,19 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 
 ## Development
 
+### Optional master-mind connection trial
+
+The debug APK includes a native WebRTC player for the separate **master-mind** web app. The release APK stays offline. A debug build can share data with the host only after a player joins a trusted table. Use a test device because this build uses the same Android application ID as the regular app.
+
+1. Start master-mind on the GM computer. For local testing, open it using the computer's LAN IPv4 address and copy its invitation link.
+2. In the debug app open **Campaigns → Join master-mind**, paste the invitation, choose a display name and tap **Join table**. Use HTTPS or an HTTP link on a trusted private IPv4 network. The prototype interface is in English.
+3. Wait for GM approval. The connection screen displays the direct network path and any automated D100 test responses. Return to the app to roll normally.
+4. While connected, every newly saved roll is shared with the GM, including custom skill and weapon names, individual dice, modifiers, target, total, outcome and reroll information where applicable. The character file, private notes and earlier rolls remain local. Select **Leave table** on the dice screen or in Campaigns to stop sharing.
+
+The trial uses a direct data channel. Signaling is for setup only. There is no gameplay relay, automatic reconnection or permanent campaign synchronization. The master-mind repository contains the cross-client test and reproduction instructions.
+
+### Build
+
 Requires JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the project in Android Studio or configure `JAVA_HOME` and `ANDROID_HOME`, then run:
 
 ```sh

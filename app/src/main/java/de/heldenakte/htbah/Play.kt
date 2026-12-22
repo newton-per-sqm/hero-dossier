@@ -185,10 +185,27 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
         val record = RollRecord(heroId = hero?.id, name = request.name, kind = request.kind, group = request.group, target = target,
             modifier = appliedModifier, dice = dice, value = value, outcome = outcome, criticalDamage = request.kind == RollKind.DAMAGE && critical,
             flash = flash, rerollOf = prior, note = note + if (lucky) tr(" · Glücklicher Tollpatsch", " · Lucky clumsy") else if (flash) tr(" · 1 GBP", " · 1 IP") else "")
-        if (store.addRoll(record, if (flash) request.group else null, lucky)) result = record
+        if (store.addRoll(record, if (flash) request.group else null, lucky)) {
+            result = record
+            LiveTable.current?.let { table ->
+                when (record.kind) {
+                    RollKind.FREE -> table.share(record, sides, modifier, 1)
+                    RollKind.DAMAGE -> table.share(record, 10, weapon?.bonus ?: 0,
+                        (if (critical) 2 else 1) * (if (rage) 2 else 1))
+                    RollKind.INITIATIVE -> table.share(record, 10, request.target + modifier, 1)
+                    else -> table.share(record, 100, appliedModifier, 1)
+                }
+            }
+        }
     }
     Page {
         Title(request.kind.title, hero?.displayName.orEmpty())
+        LiveTable.current?.let { table ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sharing new rolls with master-mind", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { table.close("You left the table.") }) { Text("Leave table") }
+            }
+        }
         Panel {
             Text(request.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             when {

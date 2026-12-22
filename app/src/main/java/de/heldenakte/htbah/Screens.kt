@@ -141,6 +141,14 @@ fun CampaignScreen(store: AppStore, openHero: (Hero) -> Unit) {
     Page {
         Title(if (campaign == null) tr("Deine Kampagnen", "Your campaigns") else campaign.name, tr("Lokale Kampagnen und Spielabende", "Local campaigns and sessions"))
         if (campaign == null) {
+            if (BuildConfig.DEBUG) {
+                val context = LocalContext.current
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent().setClassName(context, "de.heldenakte.htbah.TableActivity"))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (LiveTable.current != null) "master-mind · Connected" else "Join master-mind")
+                }
+            }
             Button(onClick = { editor = Campaign(name = "") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Neue Kampagne", "New campaign")) }
             if (store.data.campaigns.isEmpty()) Small(tr("Erstelle eine Kampagne, um Charaktere und Spielnotizen zusammenzuhalten.", "Create a campaign to keep characters and session notes together."))
             store.data.campaigns.forEach { c -> Panel {
