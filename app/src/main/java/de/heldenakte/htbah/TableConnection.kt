@@ -3,7 +3,9 @@ package de.heldenakte.htbah
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -16,12 +18,10 @@ import java.nio.ByteBuffer
 import kotlin.random.Random
 
 private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
-private val inviteToken = Regex("[A-Za-z0-9_-]{24}")
-private val localHost = Regex("""(?:127|10)\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+""")
 private val stunUrl = Regex("""stun:[a-zA-Z0-9.-]+(:\d{1,5})?""")
 private val direct = setOf("host", "srflx", "prflx")
 
-private fun dataOnly(sdp: String): Boolean {
+internal fun dataOnly(sdp: String): Boolean {
     if (sdp.length > 24000 || Regex("""\btyp\s+relay\b""", RegexOption.IGNORE_CASE).containsMatchIn(sdp)) return false
     val media = sdp.lines().filter { it.startsWith("m=") }
     val candidates = sdp.lines().filter { it.startsWith("a=candidate:") }
@@ -44,7 +44,7 @@ internal class TableConnection(
     private val onRoute: (String) -> Unit,
     private val onRoll: (String) -> Unit,
     private val onEnd: (String) -> Unit
-) : PeerConnection.Observer, DataChannel.Observer, LiveTable {
+) : PeerConnection.Observer, DataChannel.Observer {
     private val main = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
     private var factory: PeerConnectionFactory? = null
@@ -53,29 +53,28 @@ internal class TableConnection(
     private var answered = false
     private val gathered = linkedSetOf<String>()
     private var sentHello = false
-    private var admitted = false
+    var admitted by mutableStateOf(false)
+        private set
     private var closed = false
     private var last = 0
     private var sequence = 0
-    private val timeout = Runnable { close("Direct connection timed out. Check the invitation and network.") }
+    private val timeout = Runnable { close(tr("Zeitüberschreitung. Prüfe die Einladung und das Netzwerk.", "Direct connection timed out. Check the invitation and network.")) }
 
     private fun post(action: () -> Unit) {
         main.post {
             if (!closed) try { action() } catch (_: Exception) {
-                close("Invalid message or connection error.")
+                close(tr("Ungültige Nachricht oder Verbindungsfehler.", "Invalid message or connection error."))
             }
         }
     }
 
     fun join(link: String) {
-        val url = link.toHttpUrlOrNull()
-        if (url == null || url.encodedPath != "/join" || !inviteToken.matches(url.fragment.orEmpty()) ||
-            url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null ||
-            (!url.isHttps && url.host != "localhost" && !localHost.matches(url.host))) {
-            close("Use an HTTPS invitation or a local IPv4 test link.")
+        val url = parseTableInvitation(link)
+        if (url == null) {
+            close(tr("Nutze eine HTTPS-Einladung oder einen Link im lokalen Netzwerk.", "Use an HTTPS invitation or a local IPv4 link."))
             return
         }
-        onStatus("Contacting lobby…")
+        onStatus(tr("Lobby wird kontaktiert…", "Contacting lobby…"))
         main.postDelayed(timeout, 25000)
         val endpoint = url.newBuilder().encodedPath("/lobby").fragment(null).build()
         socket = http.newWebSocket(Request.Builder().url(endpoint).build(), object : WebSocketListener() {
@@ -89,11 +88,11 @@ internal class TableConnection(
                 acceptOffer(offer.getString("sdp"), offer.optString("stun"))
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = post {
-                if (!answered) close("Lobby unavailable. Check the link and network.")
+                if (!answered) close(tr("Lobby nicht erreichbar. Prüfe Link und Netzwerk.", "Lobby unavailable. Check the link and network."))
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
-                post { if (!answered || code != 1000) close("Invitation expired or rejected.") }
+                post { if (!answered || code != 1000) close(tr("Einladung abgelaufen oder abgelehnt.", "Invitation expired or rejected.")) }
             }
         })
     }
@@ -104,12 +103,12 @@ internal class TableConnection(
             require(stunUrl.matches(stun))
             listOf(IceServer.builder(stun).createIceServer())
         }
-        onStatus("Establishing a direct connection…")
+        onStatus(tr("Direkte Verbindung wird aufgebaut…", "Establishing a direct connection…"))
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
         factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
         val peer = requireNotNull(factory?.createPeerConnection(RTCConfiguration(servers), this))
         pc = peer
-        val failure = { post { close("WebRTC negotiation failed.") } }
+        val failure = { post { close(tr("WebRTC-Verbindungsaufbau fehlgeschlagen.", "WebRTC negotiation failed.")) } }
         peer.setRemoteDescription(object : DescriptionObserver(failure) {
             override fun onSetSuccess() = post {
                 peer.createAnswer(object : DescriptionObserver(failure) {
@@ -133,11 +132,11 @@ internal class TableConnection(
         val sdp = local.trimEnd() + "\r\n" + gathered.filterNot { "a=" + it.trim() + "\r\n" in local }
             .joinToString("") { "a=" + it.trim() + "\r\n" }
         if (!dataOnly(sdp)) {
-            close("No valid direct connection candidates.")
+            close(tr("Keine direkte Verbindung verfügbar.", "No valid direct connection candidates."))
             return
         }
         answered = socket?.send(JSONObject().put("type", "answer").put("sdp", sdp).toString()) == true
-        if (!answered) close("Could not send the connection answer.")
+        if (!answered) close(tr("Die Verbindung konnte nicht bestätigt werden.", "Could not send the connection answer."))
     }
 
     // A selected-pair event can precede the matching stats snapshot. Never send
@@ -150,14 +149,14 @@ internal class TableConnection(
             val local = stats[pair?.get("localCandidateId") as? String]?.members?.get("candidateType") as? String
             val remote = stats[pair?.get("remoteCandidateId") as? String]?.members?.get("candidateType") as? String
             if (local == "relay" || remote == "relay") {
-                close("Relayed connections are disabled.")
+                close(tr("Weitergeleitete Verbindungen sind deaktiviert.", "Relayed connections are disabled."))
             } else if (pair?.get("state") == "succeeded" && local in direct && remote in direct) {
-                onRoute("Direct · " + local + " ↔ " + remote)
+                onRoute(tr("Direkt · ", "Direct · ") + local + " ↔ " + remote)
                 action()
             } else if (attempt < 10) {
                 main.postDelayed({ if (!closed) verify(attempt + 1, action) }, 100)
             } else {
-                close("Direct route could not be verified.")
+                close(tr("Direkte Verbindung konnte nicht bestätigt werden.", "Direct route could not be verified."))
             }
         } }
     }
@@ -175,12 +174,12 @@ internal class TableConnection(
                 sentHello = true
                 verify {
                     send(JSONObject().put("type", "hello").put("name", name).put("client", "Hero Dossier"))
-                    onStatus("Waiting for the game master…")
+                    onStatus(tr("Warte auf den Spielleiter…", "Waiting for the game master…"))
                     main.removeCallbacks(timeout)
                     main.postDelayed(timeout, 120000)
                 }
             }
-            DataChannel.State.CLOSING, DataChannel.State.CLOSED -> close("The table closed.")
+            DataChannel.State.CLOSING, DataChannel.State.CLOSED -> close(tr("Der Tisch wurde geschlossen.", "The table closed."))
             else -> Unit
         }
     }
@@ -192,7 +191,7 @@ internal class TableConnection(
 
     override fun onMessage(buffer: DataChannel.Buffer) {
         if (buffer.binary || buffer.data.remaining() > 512) {
-            post { close("Invalid data message.") }
+            post { close(tr("Ungültige Nachricht.", "Invalid data message.")) }
             return
         }
         // Native buffer ownership ends when this callback returns.
@@ -204,9 +203,8 @@ internal class TableConnection(
                     "welcome" -> {
                         require(sentHello && !admitted)
                         admitted = true
-                        LiveTable.current = this
                         main.removeCallbacks(timeout)
-                        onStatus("Connected")
+                        onStatus(tr("Verbunden", "Connected"))
                     }
                     "check" -> {
                         val id = msg.getInt("id")
@@ -214,15 +212,15 @@ internal class TableConnection(
                         last = id
                         val value = Random.nextInt(1, 101)
                         send(JSONObject().put("type", "result").put("id", id).put("value", value))
-                        onRoll("Check " + id + " · D100 rolled " + value)
+                        onRoll(tr("Test $id · W100 ergab $value", "Check $id · D100 rolled $value"))
                     }
-                    else -> close("Unexpected table message.")
+                    else -> close(tr("Unerwartete Nachricht vom Tisch.", "Unexpected table message."))
                 }
             }
         }
     }
 
-    override fun share(roll: RollRecord, sides: Int, bonus: Int, multiplier: Int) {
+    fun share(roll: RollRecord, sides: Int, bonus: Int, multiplier: Int) {
         if (!admitted || closed) return
         verify {
             val payload = JSONObject().put("type", "roll").put("id", ++sequence)
@@ -235,10 +233,12 @@ internal class TableConnection(
         }
     }
 
-    override fun close(reason: String) {
+    fun leave() = close(tr("Du hast den Tisch verlassen.", "You left the table."))
+
+    private fun close(reason: String) {
         if (closed) return
         closed = true
-        if (LiveTable.current === this) LiveTable.current = null
+        admitted = false
         main.removeCallbacksAndMessages(null)
         socket?.cancel()
         channel?.unregisterObserver()
@@ -251,7 +251,7 @@ internal class TableConnection(
     override fun onStateChange() = post { checkChannel() }
     override fun onConnectionChange(state: PeerConnectionState) = post {
         if (state in setOf(PeerConnectionState.DISCONNECTED, PeerConnectionState.FAILED, PeerConnectionState.CLOSED))
-            close("Direct connection lost. Rejoin using an open invitation.")
+            close(tr("Verbindung verloren. Tritt mit einer gültigen Einladung erneut bei.", "Direct connection lost. Rejoin using an open invitation."))
     }
     override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) = post {
         if (sentHello) verify {}

@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onDestroy() {
-        if (isFinishing) LiveTable.current?.close("You left the table.")
+        if (isFinishing) LiveTable.connection?.leave()
         super.onDestroy()
     }
 

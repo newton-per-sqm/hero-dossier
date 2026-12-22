@@ -2,6 +2,7 @@ package de.heldenakte.htbah
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -133,6 +134,12 @@ fun ExportScreen(hero: Hero, pdf: (String) -> Unit, export: () -> Unit, onImport
 
 @Composable
 fun CampaignScreen(store: AppStore, openHero: (Hero) -> Unit) {
+    var tableOpen by rememberSaveable { mutableStateOf(false) }
+    if (tableOpen) {
+        BackHandler { tableOpen = false }
+        TableScreen { tableOpen = false }
+        return
+    }
     var active by remember { mutableStateOf<String?>(null) }
     var editor by remember { mutableStateOf<Campaign?>(null) }
     var session by remember { mutableStateOf<SessionNote?>(null) }
@@ -141,13 +148,9 @@ fun CampaignScreen(store: AppStore, openHero: (Hero) -> Unit) {
     Page {
         Title(if (campaign == null) tr("Deine Kampagnen", "Your campaigns") else campaign.name, tr("Lokale Kampagnen und Spielabende", "Local campaigns and sessions"))
         if (campaign == null) {
-            if (BuildConfig.DEBUG) {
-                val context = LocalContext.current
-                OutlinedButton(onClick = {
-                    context.startActivity(Intent().setClassName(context, "de.heldenakte.htbah.TableActivity"))
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (LiveTable.current != null) "master-mind · Connected" else "Join master-mind")
-                }
+            OutlinedButton(onClick = { tableOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (LiveTable.current != null) tr("master-mind · Verbunden", "master-mind · Connected")
+                     else tr("master-mind beitreten", "Join master-mind"))
             }
             Button(onClick = { editor = Campaign(name = "") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Neue Kampagne", "New campaign")) }
             if (store.data.campaigns.isEmpty()) Small(tr("Erstelle eine Kampagne, um Charaktere und Spielnotizen zusammenzuhalten.", "Create a campaign to keep characters and session notes together."))

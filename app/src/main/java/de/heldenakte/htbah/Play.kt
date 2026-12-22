@@ -202,8 +202,9 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
         Title(request.kind.title, hero?.displayName.orEmpty())
         LiveTable.current?.let { table ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Sharing new rolls with master-mind", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { table.close("You left the table.") }) { Text("Leave table") }
+                Text(tr("Neue Würfe werden mit master-mind geteilt", "Sharing new rolls with master-mind"),
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { table.leave() }) { Text(tr("Tisch verlassen", "Leave table")) }
             }
         }
         Panel {

@@ -1,6 +1,6 @@
 # Hero Dossier
 
-An unofficial, offline Android character manager for the **How to be a Hero** tabletop role-playing system.
+An unofficial, offline-first Android character manager for the **How to be a Hero** tabletop role-playing system.
 
 [App concept](APP_CONCEPT.md) · [Download APK](https://github.com/newton-per-sqm/hero-dossier/releases/latest)
 
@@ -13,6 +13,7 @@ An unofficial, offline Android character manager for the **How to be a Hero** ta
 - Interactive character sheet with health, inspiration points and dice checks.
 - Custom weapons with linked attack skills, damage dice and modifiers.
 - Quick rules, campaign management and session notes.
+- Optional direct WebRTC sessions with [master-mind](https://github.com/newton-per-sqm/master-mind) and live dice sharing with the game master.
 - Completed original HTBAH A4 character sheets in German or English, with additional pages for longer entries, and portable JSON character packages.
 - German and English interface, examples, dice results, rule summaries and PDF labels.
 
@@ -22,18 +23,18 @@ The app works offline and stores data on your device. Settings allow you to sele
 
 Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/releases) and open it on Android 8 (API 26) or newer. Android may ask you to allow installation from the application you downloaded it with.
 
-## Development
+## Join a master-mind table
 
-### Optional master-mind connection trial
+Hero Dossier 0.4.0 includes a native player. Solo play stays offline. The app uses the internet and network state permissions to connect when you explicitly join a table.
 
-The debug APK includes a native WebRTC player for the separate **master-mind** web app. The release APK stays offline. A debug build can share data with the host only after a player joins a trusted table. Use a test device because this build uses the same Android application ID as the regular app.
-
-1. Start master-mind on the GM computer. For local testing, open it using the computer's LAN IPv4 address and copy its invitation link.
-2. In the debug app open **Campaigns → Join master-mind**, paste the invitation, choose a display name and tap **Join table**. Use HTTPS or an HTTP link on a trusted private IPv4 network. The prototype interface is in English.
+1. Ask the game master for the complete invitation link. Use HTTPS for remote games. On a trusted LAN, the host may also use a private IPv4 address over HTTP. A localhost link works only on the host device.
+2. Open **Campaigns → Join master-mind**, paste the invitation, choose a display name and tap **Join table**. Join only a trusted table. Joining reveals your network address to the other endpoint and may use a discovery service configured by the host.
 3. Wait for GM approval. The connection screen displays the direct network path and any automated D100 test responses. Return to the app to roll normally.
-4. While connected, every newly saved roll is shared with the GM, including custom skill and weapon names, individual dice, modifiers, target, total, outcome and reroll information where applicable. The character file, private notes and earlier rolls remain local. Select **Leave table** on the dice screen or in Campaigns to stop sharing.
+4. While connected, every newly saved roll is shared with the GM, including custom skill and weapon names, individual dice, modifiers, target, total, outcome and reroll information where applicable. Your character file, private notes and earlier rolls remain local. Select **Leave table** on the dice screen or in Campaigns to stop sharing.
 
-The trial uses a direct data channel. Signaling is for setup only. There is no gameplay relay, automatic reconnection or permanent campaign synchronization. The master-mind repository contains the cross-client test and reproduction instructions.
+The lobby exchanges WebRTC connection details only. If a direct route fails, sharing stops. Rejoin using a valid invitation. The [master-mind test guide](https://github.com/newton-per-sqm/master-mind/blob/main/TESTING.md) covers the cross-client tests and limitations.
+
+## Development
 
 ### Build
 
@@ -47,7 +48,7 @@ The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Run instrumenta
 
 ## Automated releases
 
-GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.3.0`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
+GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.4.0`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
 
 The isolated signing job uses the original project's private key from the encrypted repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`, preserving update compatibility with earlier Heldenakte installations. It verifies the published signing certificate and rejects debuggable APKs. Local production builds can use the same ignored `.local-signing/debug.keystore`. Keep the key private and back it up securely.
 
