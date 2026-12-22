@@ -2,7 +2,7 @@
 
 An unofficial, offline Android character manager for the **How to be a Hero** tabletop role-playing system.
 
-[Deutsch](README.de.md) · [Download APK](https://github.com/newton-per-sqm/hero-dossier/releases/latest)
+[App concept](APP_CONCEPT.md) · [Download APK](https://github.com/newton-per-sqm/hero-dossier/releases/latest)
 
 ## Features
 
@@ -41,4 +41,8 @@ The release job uses the original project's signing key from the encrypted repos
 
 Hero Dossier uses the HTBAH rules and a versioned character data format. The app rounds the critical success and failure intervals down to whole die faces; 1 and 100 are always critical. Custom or situational effects can be recorded and reflected in manual modifiers.
 
-Based on the How to be a Hero e. V. and wiki community's [rulebook](https://howtobeahero.de), PDF edition dated 21 December 2026. The underlying wiki texts are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The in-app summaries are adaptations. This is an independent, unofficial project. The example portrait of Mara Falk was generated for the app.
+Based on the How to be a Hero e. V. and wiki community's [rulebook](https://howtobeahero.de), PDF edition dated 21 December 2026. The underlying wiki texts are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The in-app summaries are adaptations. This is an independent, unofficial project.
+
+## License
+
+Copyright © 2026 Hero Dossier contributors. The original source code and project documentation are licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](LICENSE) (SPDX: CC-BY-NC-SA-4.0), matching the HTBAH rulebook's license. Sharing and adaptations are permitted under its attribution, non-commercial and share-alike terms. The [official license](https://creativecommons.org/licenses/by-nc-sa/4.0/) governs reuse. Third-party code, tools and dependencies, as well as user-imported content, retain their respective licenses and rights.

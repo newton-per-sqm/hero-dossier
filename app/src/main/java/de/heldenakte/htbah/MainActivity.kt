@@ -1,5 +1,7 @@
 package de.heldenakte.htbah
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -141,7 +145,7 @@ private fun HeldenApp(store: AppStore) {
             }
         }
     }
-    if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text(tr("Einstellungen", "Settings")) }, text = { Column {
+    if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text(tr("Einstellungen", "Settings")) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(tr("Farbschema", "Colour scheme"), style = MaterialTheme.typography.titleMedium)
         listOf("system" to "System", "light" to tr("Hell", "Light"), "dark" to tr("Dunkel", "Dark")).forEach { (id, label) -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { RadioButton(selected = store.data.theme == id, onClick = { store.theme(id) }); Text(label) } }
         Text(tr("Sprache", "Language"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
@@ -151,5 +155,9 @@ private fun HeldenApp(store: AppStore) {
             }
         }
         Small(tr("Heldenakte 0.2.0 · Lokale Speicherung · HTBAH-Regelstand 21.12.2026", "Hero Dossier 0.2.0 · Local storage · HTBAH rules dated 2026-12-21"))
+        Small(tr("Regeln: How to be a Hero e. V. und Wiki-Community", "Rules: How to be a Hero e. V. and wiki community"))
+        TextButton(onClick = {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://creativecommons.org/licenses/by-nc-sa/4.0/"))) }
+        }) { Text("CC BY-NC-SA 4.0") }
     } }, confirmButton = { TextButton(onClick = { settings = false }) { Text(tr("Schließen", "Close")) } })
 }

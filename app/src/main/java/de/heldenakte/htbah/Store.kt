@@ -99,10 +99,7 @@ class AppStore(private val context: Context) {
         return hero
     }
     fun seedExample(): Hero {
-        val hero = exampleHero().let { example ->
-            val portrait = runCatching { android.util.Base64.encodeToString(context.assets.open("mara.jpg").use { it.readBytes() }, android.util.Base64.NO_WRAP) }.getOrNull()
-            example.copy(profile = example.profile.copy(portrait = portrait))
-        }
+        val hero = exampleHero()
         commit(data.copy(heroes = data.heroes + hero))
         return hero
     }

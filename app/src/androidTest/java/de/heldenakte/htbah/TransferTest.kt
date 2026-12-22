@@ -1,6 +1,9 @@
 package de.heldenakte.htbah
 
+import android.graphics.Bitmap
+import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,7 +13,19 @@ class TransferTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val store = AppStore(context)
             val source = store.seedExample()
-            store.changeHero(source.id) { it.copy(lifePoints = 73, spentFlash = mapOf(Group.WISSEN to 1)) }
+            assertNull(source.profile.portrait)
+            val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+            val portrait = try {
+                ByteArrayOutputStream().use { output ->
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            store.changeHero(source.id) {
+                it.copy(profile = it.profile.copy(portrait = portrait), lifePoints = 73, spentFlash = mapOf(Group.WISSEN to 1))
+            }
             val saved = store.hero(source.id)!!
             val imported = store.importCharacter(store.export(saved))
             assertNotEquals(saved.id, imported.id)
