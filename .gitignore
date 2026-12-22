@@ -1,0 +1,15 @@
+.gradle/
+.gradle-local/
+.idea/
+**/build/
+local.properties
+*.iml
+*.jks
+*.keystore
+
+.local-signing/
+.kotlin/
+dist/
+.agents/
+.codex/
+.aws/
