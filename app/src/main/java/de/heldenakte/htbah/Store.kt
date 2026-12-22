@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -12,11 +13,23 @@ import java.io.File
 
 val AppJson = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
-class AppStore(private val context: Context) {
-    private val file = AtomicFile(File(context.filesDir, "heldenakte.json"))
+class AppStore(context: Context) {
+    companion object {
+        private var sharedStore: AppStore? = null
+
+        @Synchronized
+        fun shared(context: Context): AppStore = sharedStore ?: AppStore(context.applicationContext).also {
+            sharedStore = it
+        }
+    }
+
+    private val directory = context.applicationContext.filesDir
+    private val file = AtomicFile(File(directory, "heldenakte.json"))
+    private val writeLock = Any()
     var message by mutableStateOf<String?>(null)
         private set
-    var data by mutableStateOf(load())
+    private var persistedData = load()
+    var data by mutableStateOf(persistedData)
         private set
 
     private fun load(): AppData = try {
@@ -24,14 +37,17 @@ class AppStore(private val context: Context) {
     } catch (_: java.io.FileNotFoundException) {
         AppData()
     } catch (e: Exception) {
-        runCatching { file.baseFile.copyTo(File(context.filesDir, "heldenakte-recovery-${System.currentTimeMillis()}.json")) }
+        runCatching { file.baseFile.copyTo(File(directory, "heldenakte-recovery-${System.currentTimeMillis()}.json")) }
         message = tr("Lokale Daten konnten nicht gelesen werden. Eine Wiederherstellungskopie wurde versucht.", "Local data could not be read. An attempt was made to create a recovery copy.")
         AppData()
     }
 
     fun notify(text: String) { message = text }
     fun dismissMessage() { message = null }
-    private fun commit(next: AppData) {
+
+    /** Serialize every mutation, including imports that run on a worker thread. */
+    private fun commit(change: (AppData) -> AppData?): Boolean = synchronized(writeLock) {
+        val next = change(persistedData) ?: return@synchronized false
         try {
             val out = file.startWrite()
             try {
@@ -41,66 +57,80 @@ class AppStore(private val context: Context) {
                 file.failWrite(out)
                 throw e
             }
-            data = next
         } catch (e: Exception) {
             notify(tr("Speichern fehlgeschlagen: ${e.localizedMessage ?: "Unbekannter Fehler"}", "Could not save: ${e.localizedMessage ?: "Unknown error"}"))
+            return@synchronized false
         }
+        persistedData = next
+        Snapshot.withMutableSnapshot { data = next }
+        true
     }
 
-    fun createHero(): Hero = Hero().also { commit(data.copy(heroes = data.heroes + it)) }
+    fun createHero(): Hero = Hero().also { hero -> commit { it.copy(heroes = it.heroes + hero) } }
     fun hero(id: String?): Hero? = data.heroes.find { it.id == id }
     fun changeHero(id: String, edit: (Hero) -> Hero) {
-        val previous = hero(id) ?: return
-        val edited = edit(previous)
-        val normalized = Rules.withConsistentLife(previous, edited)
-        val updated = normalized.copy(updatedAt = System.currentTimeMillis())
-        commit(data.copy(heroes = data.heroes.map { if (it.id == id) updated else it }))
+        commit { current ->
+            val previous = current.heroes.find { it.id == id } ?: return@commit null
+            val edited = edit(previous)
+            val normalized = Rules.withConsistentLife(previous, edited)
+            val updated = normalized.copy(updatedAt = System.currentTimeMillis())
+            current.copy(heroes = current.heroes.map { if (it.id == id) updated else it })
+        }
     }
-    fun deleteHero(id: String) = commit(data.copy(heroes = data.heroes.filterNot { it.id == id }, rolls = data.rolls.filterNot { it.heroId == id }))
+    fun deleteHero(id: String) {
+        commit { current ->
+            current.copy(heroes = current.heroes.filterNot { it.id == id }, rolls = current.rolls.filterNot { it.heroId == id })
+        }
+    }
     fun duplicateHero(hero: Hero): Hero {
         // Child IDs are scoped to a hero; weapon and disadvantage links stay intact.
         val copy = hero.copy(id = newId(), profile = hero.profile.copy(name = tr("${hero.displayName} (Kopie)", "${hero.displayName} (copy)")), campaignId = null, updatedAt = System.currentTimeMillis())
-        commit(data.copy(heroes = data.heroes + copy))
+        commit { it.copy(heroes = it.heroes + copy) }
         return copy
     }
-    fun theme(theme: String) = commit(data.copy(theme = theme))
-    fun language(language: String) = commit(data.copy(language = language))
-    fun putCampaign(campaign: Campaign) = commit(data.copy(campaigns = data.campaigns.filterNot { it.id == campaign.id } + campaign))
-    fun deleteCampaign(id: String) = commit(data.copy(campaigns = data.campaigns.filterNot { it.id == id }, heroes = data.heroes.map { if (it.campaignId == id) it.copy(campaignId = null) else it }))
-    fun addRoll(record: RollRecord, spendGroup: Group? = null, spendLucky: Boolean = false): Boolean {
-        val hero = hero(record.heroId)
-        if (spendGroup != null && (hero == null || Rules.remainingFlash(hero, spendGroup) == 0)) return false
-        if (spendLucky && (hero == null || hero.luckyUsed || !Rules.has(hero, TraitEffect.LUCKY_CLUMSY))) return false
-        val changed = if (hero != null && spendGroup != null) Rules.useFlash(hero, spendGroup) else if (hero != null && spendLucky) hero.copy(luckyUsed = true) else hero
-        val next = data.copy(heroes = data.heroes.map { if (changed != null && it.id == changed.id) changed else it }, rolls = (listOf(record) + data.rolls).take(1000))
-        commit(next)
-        return data.rolls.firstOrNull()?.id == record.id
+    fun theme(theme: String) { commit { it.copy(theme = theme) } }
+    fun language(language: String) { commit { it.copy(language = language) } }
+    fun putCampaign(campaign: Campaign) {
+        commit { it.copy(campaigns = it.campaigns.filterNot { existing -> existing.id == campaign.id } + campaign) }
     }
+    fun deleteCampaign(id: String) {
+        commit { current ->
+            current.copy(campaigns = current.campaigns.filterNot { it.id == id },
+                heroes = current.heroes.map { if (it.campaignId == id) it.copy(campaignId = null) else it })
+        }
+    }
+    fun addRoll(record: RollRecord, spendGroup: Group? = null, spendLucky: Boolean = false): Boolean =
+        commit { current ->
+            val hero = current.heroes.find { it.id == record.heroId }
+            if (spendGroup != null && (hero == null || Rules.remainingFlash(hero, spendGroup) == 0)) return@commit null
+            if (spendLucky && (hero == null || hero.luckyUsed || !Rules.has(hero, TraitEffect.LUCKY_CLUMSY))) return@commit null
+            val changed = if (hero != null && spendGroup != null) Rules.useFlash(hero, spendGroup) else if (hero != null && spendLucky) hero.copy(luckyUsed = true) else hero
+            current.copy(heroes = current.heroes.map { if (changed != null && it.id == changed.id) changed else it },
+                rolls = (listOf(record) + current.rolls).take(1000))
+        }
+
     fun export(hero: Hero): String = AppJson.encodeToString(CharacterPackage(character = hero.copy(campaignId = null), rolls = data.rolls.filter { it.heroId == hero.id }))
+
+    /** Called on a worker thread by the document picker. Validate before committing any changes. */
     fun importCharacter(text: String): Hero {
-        val envelope = AppJson.decodeFromString<CharacterPackage>(text)
-        require(envelope.schema == 1) { tr("Dieses Dateiformat wird nicht unterstützt.", "This file format is not supported.") }
+        val envelope = decodeCharacterPackage(text)
         val source = envelope.character
-        require(source.skills.size <= 1000 && source.inventory.size <= 1000 && source.advantages.size <= 200 && source.disadvantages.size <= 200) { tr("Die Datei enthält zu viele Einträge.", "The file contains too many entries.") }
-        require(source.baseBudget in 1..100000 && source.baseLifePoints in 1..100000 && source.traits.size <= 2)
-        require(source.skills.all { it.points in 1..100 && it.name.isNotBlank() } && source.skills.map { it.id }.distinct().size == source.skills.size)
-        require(source.advantages.all { it.extraSkillPoints in 0..10000 && it.extraLifePoints in 0..10000 })
-        require(source.disadvantages.all { it.value == null || it.value in -100..-1 })
-        require(source.inventory.all { it.quantity in 1..99999 && (it.weapon == null || (it.weapon.dice in 1..100 && it.weapon.bonus in -10000..10000)) })
-        require(source.profile.portrait == null || source.profile.portrait.length <= 6_000_000)
+        val portrait = source.profile.portrait?.let(::validateImportedPortrait)
         val id = newId()
-        val hero = source.copy(id = id, campaignId = null, lifePoints = source.lifePoints.coerceIn(0, Rules.maxLife(source)),
-            spentFlash = source.spentFlash.mapValues { it.value.coerceAtLeast(0) }, editorStep = source.editorStep.coerceIn(0,6),
-            approved = source.approved && Rules.problems(source).isEmpty(), updatedAt = System.currentTimeMillis())
-        val sourceRecords = envelope.rolls.take(1000)
-        val recordIds = sourceRecords.associate { it.id to newId() }
-        val records = sourceRecords.map { it.copy(id = recordIds.getValue(it.id), heroId = id, rerollOf = it.rerollOf?.let(recordIds::get)) }
-        commit(data.copy(heroes = data.heroes + hero, rolls = (records + data.rolls).take(1000)))
+        val hero = source.copy(id = id, profile = source.profile.copy(portrait = portrait), campaignId = null,
+            lifePoints = source.lifePoints.coerceIn(0, Rules.maxLife(source)),
+            editorStep = source.editorStep.coerceIn(0, 6), approved = source.approved && Rules.problems(source).isEmpty(),
+            updatedAt = System.currentTimeMillis())
+        val recordIds = envelope.rolls.associate { it.id to newId() }
+        val records = envelope.rolls.map { it.copy(id = recordIds.getValue(it.id), heroId = id, rerollOf = it.rerollOf?.let(recordIds::get)) }
+        check(commit { current ->
+            current.copy(heroes = current.heroes + hero, rolls = (records + current.rolls).take(1000))
+        }) { tr("Der Charakter konnte nicht gespeichert werden.", "The character could not be saved.") }
         return hero
     }
     fun seedExample(): Hero {
         val hero = exampleHero()
-        commit(data.copy(heroes = data.heroes + hero))
+        commit { it.copy(heroes = it.heroes + hero) }
         return hero
     }
 }

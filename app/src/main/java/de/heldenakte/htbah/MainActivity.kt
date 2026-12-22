@@ -18,24 +18,37 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private lateinit var store: AppStore
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        store = AppStore(applicationContext)
         setContent {
+            val loaded by produceState<AppStore?>(initialValue = null) {
+                value = withContext(Dispatchers.IO) { AppStore.shared(applicationContext) }
+            }
+            val store = loaded
+            if (store == null) {
+                HeldenTheme(isSystemInDarkTheme()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                return@setContent
+            }
             val dark = when (store.data.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark; WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark }
             val deviceLanguage = LocalConfiguration.current.locales[0].language
@@ -66,6 +79,7 @@ private fun HeldenApp(store: AppStore) {
     var portraitTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     val current = store.hero(heroId)
     val edit: HeroEdit = { change -> heroId?.let { store.changeHero(it, change) } }
     val snackbars = remember { SnackbarHostState() }
@@ -98,9 +112,27 @@ private fun HeldenApp(store: AppStore) {
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching { val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.let { readBounded(it) } ?: error(tr("Datei konnte nicht geöffnet werden.", "Could not open the file.")) }; store.importCharacter(text) }
-                .onSuccess { hero -> store.notify(tr("Charakter importiert.", "Character imported.")); openHero(hero) }.onFailure { store.notify(tr("Import fehlgeschlagen: ${it.localizedMessage ?: "Ungültige Datei"}", "Import failed: ${it.localizedMessage ?: "Invalid file"}")) }
+        if (uri != null && !importing) scope.launch {
+            importing = true
+            try {
+                val hero = withContext(Dispatchers.IO) {
+                    val text = context.contentResolver.openInputStream(uri)?.let { readBounded(it) }
+                        ?: error(tr("Datei konnte nicht geöffnet werden.", "Could not open the file."))
+                    store.importCharacter(text)
+                }
+                store.notify(tr("Charakter importiert.", "Character imported."))
+                openHero(hero)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                // Parser errors can contain fragments of private input. Keep the notification bounded.
+                val message = if (failure is kotlinx.serialization.SerializationException)
+                    tr("Ungültige Charakterdatei.", "Invalid character file.")
+                else failure.localizedMessage?.take(200) ?: tr("Ungültige Datei", "Invalid file")
+                store.notify(tr("Import fehlgeschlagen: $message", "Import failed: $message"))
+            } finally {
+                importing = false
+            }
         }
     }
     val pdfExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -109,7 +141,7 @@ private fun HeldenApp(store: AppStore) {
     }
     val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val hero = store.hero(pendingExport); pendingExport = null
-        if (uri != null && hero != null) scope.launch { val json = store.export(hero); runCatching { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(json.encodeToByteArray()) } ?: error(tr("Datei konnte nicht geschrieben werden.", "Could not write the file.")) } }.onSuccess { store.notify(tr("Charakterpaket gespeichert.", "Character package saved.")) }.onFailure { store.notify(tr("Export fehlgeschlagen: ${it.localizedMessage}", "Export failed: ${it.localizedMessage}")) } }
+        if (uri != null && hero != null) scope.launch { runCatching { withContext(Dispatchers.IO) { val json = store.export(hero); context.contentResolver.openOutputStream(uri)?.use { it.write(json.encodeToByteArray()) } ?: error(tr("Datei konnte nicht geschrieben werden.", "Could not write the file.")) } }.onSuccess { store.notify(tr("Charakterpaket gespeichert.", "Character package saved.")) }.onFailure { store.notify(tr("Export fehlgeschlagen: ${it.localizedMessage}", "Export failed: ${it.localizedMessage}")) } }
     }
     val title = when (screen) { "editor" -> tr("Charakter erstellen", "Create character"); "sheet" -> tr("Charakterbogen", "Character sheet"); "export" -> tr("Teilen & Export", "Share & export"); "rules" -> tr("Regelwerk", "Rulebook"); "dice" -> tr("Würfel", "Dice"); "campaign" -> tr("Kampagnen", "Campaigns"); else -> tr("Heldenakte", "Hero Dossier") }
     val showBack = screen in listOf("editor", "sheet", "export") || screen == "rules" && ruleBack != null || screen == "dice" && diceBack != null
@@ -145,6 +177,16 @@ private fun HeldenApp(store: AppStore) {
             }
         }
     }
+    if (importing) AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        confirmButton = {},
+        title = { Text(tr("Charakter wird importiert", "Importing character")) },
+        text = { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(28.dp))
+            Text(tr("Die Datei wird geprüft und gespeichert.", "Checking and saving the file."))
+        } }
+    )
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text(tr("Einstellungen", "Settings")) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(tr("Farbschema", "Colour scheme"), style = MaterialTheme.typography.titleMedium)
         listOf("system" to "System", "light" to tr("Hell", "Light"), "dark" to tr("Dunkel", "Dark")).forEach { (id, label) -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { RadioButton(selected = store.data.theme == id, onClick = { store.theme(id) }); Text(label) } }
@@ -154,7 +196,7 @@ private fun HeldenApp(store: AppStore) {
                 RadioButton(selected = store.data.language == id, onClick = { store.language(id); settings = false }); Text(label)
             }
         }
-        Small(tr("Heldenakte 0.2.0 · Lokale Speicherung · HTBAH-Regelstand 21.12.2026", "Hero Dossier 0.2.0 · Local storage · HTBAH rules dated 2026-12-21"))
+        Small(tr("Heldenakte ${BuildConfig.VERSION_NAME} · Lokale Speicherung · HTBAH-Regelstand 21.12.2026", "Hero Dossier ${BuildConfig.VERSION_NAME} · Local storage · HTBAH rules dated 2026-12-21"))
         Small(tr("Regeln: How to be a Hero e. V. und Wiki-Community", "Rules: How to be a Hero e. V. and wiki community"))
         TextButton(onClick = {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://creativecommons.org/licenses/by-nc-sa/4.0/"))) }

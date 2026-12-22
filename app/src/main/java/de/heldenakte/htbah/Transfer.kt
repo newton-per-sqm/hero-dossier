@@ -16,32 +16,114 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.math.max
 
-/** Decode at a bounded pixel size before storing a JPEG, to keep local data and transfer files small. */
-fun importPortrait(context: Context, uri: Uri): String {
+const val MAX_CHARACTER_BYTES = 15_000_000
+const val MAX_ENCODED_PORTRAIT = 6_000_000
+private const val MAX_IMAGE_FILE_BYTES = 24_000_000
+private const val MAX_SOURCE_DIMENSION = 16_384
+private const val MAX_SOURCE_PIXELS = 100_000_000L
+private const val MAX_PORTRAIT_DIMENSION = 1600
+
+private fun imageBounds(bytes: ByteArray): BitmapFactory.Options {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    require(bounds.outWidth > 0 && bounds.outHeight > 0) { tr("Dieses Bildformat kann nicht gelesen werden.", "This image format cannot be read.") }
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-        ?: error(tr("Das Bild konnte nicht geöffnet werden.", "The image could not be opened."))
-    val converted = ByteArrayOutputStream().use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+        tr("Dieses Bildformat kann nicht gelesen werden.", "This image format cannot be read.")
     }
-    bitmap.recycle()
-    return converted
+    require(bounds.outWidth <= MAX_SOURCE_DIMENSION &&
+        bounds.outHeight <= MAX_SOURCE_DIMENSION &&
+        bounds.outWidth.toLong() * bounds.outHeight <= MAX_SOURCE_PIXELS) {
+        tr("Das Bild hat zu viele Pixel.", "The image contains too many pixels.")
+    }
+    return bounds
 }
 
-fun readBounded(input: InputStream, limit: Int = 15_000_000): String = input.use {
-    val buffer = ByteArray(8192); val result = ByteArrayOutputStream()
+private fun decodeBoundedBitmap(bytes: ByteArray, bounds: BitmapFactory.Options, maxDimension: Int): Bitmap {
+    require(maxDimension in 1..MAX_PORTRAIT_DIMENSION)
+    val largest = max(bounds.outWidth, bounds.outHeight).toLong()
+    var sample = 1
+    while ((largest + sample - 1) / sample > maxDimension) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inScaled = false
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        ?: error(tr("Das Bild konnte nicht geöffnet werden.", "The image could not be opened."))
+    if (bitmap.width > maxDimension || bitmap.height > maxDimension) {
+        bitmap.recycle()
+        error(tr("Das Bild ist zu groß.", "The image is too large."))
+    }
+    return bitmap
+}
+
+private fun portraitBytes(encoded: String): ByteArray {
+    require(encoded.length <= MAX_ENCODED_PORTRAIT) {
+        tr("Das Porträt ist zu groß.", "The portrait is too large.")
+    }
+    return Base64.decode(encoded, Base64.DEFAULT)
+}
+
+private fun encodePortrait(bitmap: Bitmap): String = ByteArrayOutputStream().use { out ->
+    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out))
+    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP).also {
+        require(it.length <= MAX_ENCODED_PORTRAIT)
+    }
+}
+
+/** Read the selected document once so the dimensions and decoded bytes cannot differ. */
+fun importPortrait(context: Context, uri: Uri): String {
+    val bytes = context.contentResolver.openInputStream(uri)?.let { readBoundedBytes(it, MAX_IMAGE_FILE_BYTES) }
+        ?: error(tr("Das Bild konnte nicht geöffnet werden.", "The image could not be opened."))
+    val bitmap = decodeBoundedBitmap(bytes, imageBounds(bytes), MAX_PORTRAIT_DIMENSION)
+    try {
+        return encodePortrait(bitmap)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** Validate embedded images before saving them; preserve existing, already bounded portraits. */
+fun validateImportedPortrait(encoded: String): String {
+    val bytes = portraitBytes(encoded)
+    val bounds = imageBounds(bytes)
+    val bitmap = decodeBoundedBitmap(bytes, bounds, MAX_PORTRAIT_DIMENSION)
+    try {
+        return if (max(bounds.outWidth, bounds.outHeight) <= MAX_PORTRAIT_DIMENSION) encoded else encodePortrait(bitmap)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** Also bounds decoding of portraits saved by older application versions. */
+fun decodePortrait(encoded: String?, maxDimension: Int): Bitmap? {
+    if (encoded == null) return null
+    return try {
+        val bytes = portraitBytes(encoded)
+        decodeBoundedBitmap(bytes, imageBounds(bytes), maxDimension)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun readBoundedBytes(input: InputStream, limit: Int): ByteArray = input.use {
+    val buffer = ByteArray(8192)
+    val result = ByteArrayOutputStream()
     var total = 0
     while (true) {
-        val read = it.read(buffer); if (read < 0) break
-        total += read; require(total <= limit) { tr("Diese Datei ist zu groß.", "This file is too large.") }; result.write(buffer, 0, read)
+        val read = it.read(buffer)
+        if (read < 0) break
+        require(read > 0) { tr("Die Datei konnte nicht gelesen werden.", "Could not read the file.") }
+        require(read <= limit - total) {
+            tr("Diese Datei ist zu groß.", "This file is too large.")
+        }
+        total += read
+        result.write(buffer, 0, read)
     }
-    result.toString(Charsets.UTF_8.name())
+    result.toByteArray()
 }
+
+fun readBounded(input: InputStream, limit: Int = MAX_CHARACTER_BYTES): String =
+    readBoundedBytes(input, limit).toString(Charsets.UTF_8)
 
 fun safeFileName(name: String): String = name.trim().replace(Regex("[^\\p{L}\\p{N} _.-]"), "_").take(70).ifBlank { tr("Charakter", "Character") }
 
@@ -96,14 +178,19 @@ private class SheetPainter(private val document: PdfDocument, private val hero: 
         style(size, ink, bold)
         return value.split('\n').flatMap { paragraph ->
             if (paragraph.isEmpty()) listOf("") else buildList {
-                var remaining = paragraph
-                while (remaining.isNotEmpty()) {
-                    var n = paint.breakText(remaining, true, available, null).coerceAtLeast(1)
-                    if (n < remaining.length) {
-                        val boundary = remaining.lastIndexOf(' ', n - 1)
-                        if (boundary > 0) n = boundary
+                var start = 0
+                while (start < paragraph.length) {
+                    // Measure a bounded slice and advance the index without repeatedly copying the remaining text.
+                    val end = minOf(paragraph.length, start + 2048)
+                    val chunk = paragraph.substring(start, end)
+                    var count = paint.breakText(chunk, true, available, null).coerceAtLeast(1)
+                    if (start + count < paragraph.length) {
+                        val boundary = chunk.lastIndexOf(' ', count - 1)
+                        if (boundary > 0) count = boundary
                     }
-                    add(remaining.take(n)); remaining = remaining.drop(n).trimStart()
+                    add(chunk.take(count))
+                    start += count
+                    while (start < paragraph.length && paragraph[start].isWhitespace()) start++
                 }
             }
         }
@@ -118,7 +205,7 @@ private class SheetPainter(private val document: PdfDocument, private val hero: 
     }
     private fun label(name: String, value: String) { if (value.isNotBlank()) { ensure(34f); paragraph(name, 9f, subtle, true); paragraph(value) } }
     private fun drawHeader() {
-        val portrait = hero.profile.portrait?.let { runCatching { val bytes = Base64.decode(it, Base64.DEFAULT); BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
+        val portrait = decodePortrait(hero.profile.portrait, 600)
         val textWidth = if (portrait != null) contentWidth - 125 else contentWidth
         if (portrait != null) {
             val scale = minOf(105f/portrait.width, 125f/portrait.height)

@@ -19,6 +19,9 @@ class KeyboardScrollTest {
     }
 
     @Test fun lowerFieldRemainsVisibleWhenKeyboardOpens() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText(tr("Neuer Charakter", "New character")).performScrollTo().performClick()
         compose.onNodeWithText(tr("Weiter", "Next")).performClick()
         val field = compose.onNodeWithText(tr("Aussehen", "Appearance"))

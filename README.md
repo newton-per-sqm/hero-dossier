@@ -26,16 +26,18 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 Requires JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Open the project in Android Studio or configure `JAVA_HOME` and `ANDROID_HOME`, then run:
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease :app:lintRelease
 ```
 
 The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Run instrumentation tests on a connected device or emulator with `./gradlew :app:connectedDebugAndroidTest`.
 
 ## Automated releases
 
-GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.2.0`, also builds, verifies and publishes a signed APK with its SHA-256 checksum.
+GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.2.1`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
 
-The release job uses the original project's signing key from the encrypted repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`, so APKs can update existing Heldenakte installations. The key must use the Android debug alias and passwords configured in Gradle. Keep signing keys private and back them up securely. The repository excludes local keys and build outputs.
+The isolated signing job uses the original project's private key from the encrypted repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`, preserving update compatibility with earlier Heldenakte installations. It verifies the published signing certificate and rejects debuggable APKs. Local production builds can use the same ignored `.local-signing/debug.keystore`. Keep the key private and back it up securely.
+
+Character imports are checked on a worker thread for file size, JSON depth, collection sizes and field lengths. Embedded portraits are validated and decoded at bounded dimensions. Automatic cloud and device-transfer backups are explicitly disabled; character packages remain available for intentional export and import.
 
 ## Rules and attribution
 

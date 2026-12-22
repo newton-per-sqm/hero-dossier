@@ -13,6 +13,9 @@ class AppSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun createPlayAndExport() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText(tr("Deine Charaktere", "Your characters")).assertExists()
         compose.onNodeWithText(if (compose.onAllNodesWithText(tr("Beispielcharakter öffnen", "Open example character")).fetchSemanticsNodes().isNotEmpty()) tr("Beispielcharakter öffnen", "Open example character") else tr("Beispielcharakter hinzufügen", "Add example character")).performScrollTo().performClick()
         compose.onNodeWithText(tr("Charakterbogen", "Character sheet")).assertExists()

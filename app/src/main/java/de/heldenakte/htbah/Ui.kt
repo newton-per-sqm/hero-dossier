@@ -1,7 +1,5 @@
 package de.heldenakte.htbah
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -29,7 +27,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF315B50), onPrimary = Color.White, primaryContainer = Color(0xFFDCEAE0), onPrimaryContainer = Color(0xFF24493C),
@@ -195,11 +195,17 @@ fun GroupSelector(selected: Group, onSelect: (Group) -> Unit, hero: Hero? = null
     }
 }
 
+private val portraitDispatcher = Dispatchers.IO.limitedParallelism(2)
+
 @Composable
 fun Portrait(encoded: String?, modifier: Modifier = Modifier, large: Boolean = false) {
-    val bitmap = remember(encoded) {
-        encoded?.let { runCatching { val bytes = Base64.decode(it, Base64.DEFAULT); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+    val bitmapState = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, encoded, large) {
+        value = null
+        value = withContext(portraitDispatcher) {
+            decodePortrait(encoded, if (large) 800 else 256)?.asImageBitmap()
+        }
     }
+    val bitmap = bitmapState.value
     Box(modifier.clip(RoundedCornerShape(if (large) 18.dp else 12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap, tr("Charakterporträt", "Character portrait"), Modifier.fillMaxSize(), alignment = if (large) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
         else Icon(Icons.Default.Person, tr("Kein Porträt", "No portrait"), Modifier.size(if (large) 64.dp else 36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -13,66 +13,129 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+  # Certificate of the previously published APK, required for compatible updates.
+  SIGNER_SHA256: 36ff8a6fe663e7fa2bf0cd7b2cb9863bca2ab07746c5a5174cc4144d3663beff
+
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    concurrency:
-      group: release-${{ inputs.release_tag || github.ref_name }}
-      cancel-in-progress: false
-    env:
-      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
-      - uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Validate version tag
         run: |
           version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "v$version" ]]; then
             echo "The tag must match the app version v$version."
             exit 1
           fi
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Restore signing key
+      - name: Test and build unsigned production APK
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease :app:assembleDebugAndroidTest :app:lintRelease
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up signing tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned-apk
+      - name: Sign and validate production APK
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           if [[ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]]; then
             echo "The original Android signing key is missing."
             exit 1
           fi
           umask 077
-          mkdir -p .local-signing
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > .local-signing/debug.keystore
-      - name: Test and build
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Verify and package APK
-        run: |
+          keyfile=$(mktemp "$RUNNER_TEMP/hero-dossier-key.XXXXXX")
+          trap 'rm -f -- "$keyfile"' EXIT
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          unset ANDROID_DEBUG_KEYSTORE_BASE64
+
+          tools="$ANDROID_HOME/build-tools/35.0.0"
           apk="Hero-Dossier-${RELEASE_TAG#v}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -f -P 16 4 app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$apk" aligned.apk
+          verification=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          printf '%s\n' "$verification"
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" <<< "$verification"
+          grep -Fxq "Number of signers: 1" <<< "$verification"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='de.heldenakte.htbah'" <<< "$badging"
+          grep -Fq "versionName='${RELEASE_TAG#v}'" <<< "$badging"
+          if grep -q '^application-debuggable' <<< "$badging"; then
+            echo "Refusing to publish a debuggable APK."
+            exit 1
+          fi
+          manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
+          if grep -Eq 'androidx.compose.ui.tooling.PreviewActivity|androidx.activity.ComponentActivity' <<< "$manifest"; then
+            echo "Refusing to publish development-only activities."
+            exit 1
+          fi
           sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-apk
+          path: |
+            Hero-Dossier-*.apk
+            Hero-Dossier-*.apk.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-apk
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           apk="Hero-Dossier-${RELEASE_TAG#v}.apk"
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --generate-notes "$apk" "$apk.sha256"
-          else
-            gh release upload "$RELEASE_TAG" "$apk" "$apk.sha256" --clobber
+          sha256sum -c "$apk.sha256"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "This release already exists. Publish a new version instead of replacing its assets."
+            exit 1
           fi
-      - name: Remove signing key
-        if: always()
-        run: rm -f .local-signing/debug.keystore
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "$apk" "$apk.sha256"

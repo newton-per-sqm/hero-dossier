@@ -15,6 +15,9 @@ class CreationTest {
     }
 
     @Test fun customCharacterAndAgreementsAreSaved() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
+        }
         tap(tr("Neuer Charakter", "New character"))
         compose.onNodeWithText(tr("Deine Idee", "Your idea")).assertExists()
         compose.onNodeWithText(tr("Weiter", "Next")).performClick()
