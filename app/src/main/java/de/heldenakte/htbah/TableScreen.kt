@@ -85,6 +85,11 @@ private fun SessionControls(session: TableConnection) {
     val context = LocalContext.current
     Text(LiveTable.displayName, style = MaterialTheme.typography.titleLarge)
     if (session.admitted) {
+        if (session.digitalTable) {
+            Text(tr("Spielmodus 3 · Digital", "Game mode 3 · Connected play"), style = MaterialTheme.typography.titleSmall)
+            Small(tr("Bei Initiative, Angriff und Parade kannst du auch echte Würfel verwenden.",
+                "You can also use physical dice for initiative, attacks and parries."))
+        }
         Small(tr("Neue Würfe werden geteilt. Testwürfe beantwortet die App automatisch.",
             "New rolls are shared. The app answers test rolls automatically."))
         if (session.heroId != null && session.supportsSheet) {

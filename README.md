@@ -25,7 +25,7 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 
 ## Join a master-mind table
 
-Hero Dossier 0.7.0 adds interactive combat with master-mind 0.3.0. Solo play stays offline.
+Hero Dossier 0.7.1 shows **Game mode 3 · Connected play** when you join a Master Mind 0.3.2 table. Each initiative, attack and parry request starts with **Digital** selected. Choose **Physical dice** to enter a roll for that request. The GM can include paper players in the same combat. Free play and guided play run locally on the GM's computer and require no phone. Solo play stays offline.
 
 1. Open a character and go to **Campaigns → Join master-mind**. The most recently opened character is preselected. Choose a different one if needed. Its name becomes your display name. Choose **No character** for a guest name.
 2. Scan the GM's QR code, paste the complete link, or choose **Find on Wi-Fi** and match the six-character table code. Search requires the GM to enable **List on Wi-Fi** on a trusted LAN. If multicast is unavailable, the QR code and link still work. Remote games require HTTPS.

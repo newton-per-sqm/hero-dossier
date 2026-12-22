@@ -51,10 +51,7 @@ internal fun InitiativeDialog(table: TableConnection, prompt: InitiativePrompt, 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 OutlinedTextField(modifier, { modifier = it.take(4) }, label = { Text(tr("Modifikator", "Modifier")) },
                     singleLine = true, isError = mod == null || mod !in -100..100)
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(manual, { manual = it })
-                    Text(tr("Echter Würfel", "Physical die"))
-                }
+                TableDiceChoice(manual) { manual = it }
                 if (manual) OutlinedTextField(die, { die = it.take(2) }, label = { Text(tr("W10 (1–10)", "D10 (1–10)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             }
@@ -72,4 +69,19 @@ internal fun InitiativeDialog(table: TableConnection, prompt: InitiativePrompt, 
         },
         dismissButton = { TextButton(onClick = { decline() }) { Text(tr("Aussetzen", "Decline")) } }
     )
+}
+
+// Both table prompts start digitally. The choice only applies to this request.
+@Composable
+internal fun TableDiceChoice(physical: Boolean, change: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf(tr("Digital", "Digital"), tr("Echte Würfel", "Physical dice")).forEachIndexed { index, label ->
+            SegmentedButton(
+                selected = physical == (index == 1),
+                onClick = { change(index == 1) },
+                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                label = { Text(label) }
+            )
+        }
+    }
 }

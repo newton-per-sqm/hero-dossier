@@ -7,7 +7,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -136,10 +135,7 @@ private fun CombatRollDialog(table: TableConnection, prompt: CombatPrompt, hero:
                 Text(tr("Zielwert $target", "Target value $target") +
                     (weapon?.let { " · ${it.formula}" } ?: "") + if (rage) tr(" · Blutrausch", " · Rage") else "")
                 CombatField(tr("Modifikator", "Modifier"), modifier, { modifier = it }, signed = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(manual, { manual = it })
-                    Text(tr("Echte Würfel", "Physical dice"))
-                }
+                TableDiceChoice(manual) { manual = it }
                 if (manual) CombatField(tr("W100 (1–100)", "D100 (1–100)"), die, { die = it })
                 if (needsDice) OutlinedTextField(damage, { damage = it.take(400) }, singleLine = true,
                     label = { Text(tr("${weapon?.dice} W10 einzeln, z. B. 4 7", "${weapon?.dice} D10 values, e.g. 4 7")) })

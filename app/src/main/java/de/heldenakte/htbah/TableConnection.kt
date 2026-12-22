@@ -56,6 +56,8 @@ internal class TableConnection(
     private var sentHello = false
     var admitted by mutableStateOf(false)
         private set
+    var digitalTable by mutableStateOf(false)
+        private set
     var supportsSheet by mutableStateOf(false)
         private set
     private var initiativeEnabled = false
@@ -229,6 +231,7 @@ internal class TableConnection(
                 when (msg.getString("type")) {
                     "welcome" -> {
                         require(sentHello && !admitted)
+                        digitalTable = msg.optString("gameMode") == "digital"
                         supportsSheet = msg.optInt("sheetVersion") == 1
                         initiativeEnabled = msg.optInt("initiativeVersion") == 1
                         combatEnabled = msg.optInt("combatVersion") == 1
