@@ -92,6 +92,8 @@ private fun HeldenApp(store: AppStore) {
     if (table != null && (table.heroId == null || linkedHero != null)) {
         table.initiative?.let { prompt ->
             key(table, prompt) { InitiativeDialog(table, prompt, linkedHero, store) }
+        } ?: table.combatPrompt?.let { prompt ->
+            key(table, prompt) { CombatDialog(table, prompt, linkedHero, store) }
         }
     }
     LaunchedEffect(table, linkedHero, table?.sharing) {

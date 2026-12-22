@@ -68,6 +68,18 @@ class AppStore(context: Context) {
 
     fun createHero(): Hero = Hero().also { hero -> commit { it.copy(heroes = it.heroes + hero) } }
     fun hero(id: String?): Hero? = data.heroes.find { it.id == id }
+    internal fun applyDamage(heroId: String, prompt: CombatPrompt): Boolean = commit { current ->
+        val hero = current.heroes.find { it.id == heroId } ?: return@commit null
+        val after = prompt.applyTo(hero) ?: return@commit null
+        current.copy(heroes = current.heroes.map {
+            if (it.id == heroId) after.copy(updatedAt = System.currentTimeMillis()) else it
+        })
+    }
+
+    internal fun recordCombat(records: List<RollRecord>): Boolean = commit { current ->
+        current.copy(rolls = (records.reversed() + current.rolls).take(1000))
+    }
+
     fun changeHero(id: String, edit: (Hero) -> Hero) {
         commit { current ->
             val previous = current.heroes.find { it.id == id } ?: return@commit null

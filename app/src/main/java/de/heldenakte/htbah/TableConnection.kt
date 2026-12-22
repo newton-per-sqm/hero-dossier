@@ -59,6 +59,10 @@ internal class TableConnection(
     var supportsSheet by mutableStateOf(false)
         private set
     private var initiativeEnabled = false
+    private var combatEnabled = false
+    private val seenCombat = mutableSetOf<String>()
+    private val combatInbox = androidx.compose.runtime.mutableStateListOf<CombatPrompt>()
+    val combatPrompt get() = combatInbox.firstOrNull()
     var initiative by mutableStateOf<InitiativePrompt?>(null)
         private set
     var sharing by mutableStateOf(false)
@@ -194,7 +198,7 @@ internal class TableConnection(
                 sentHello = true
                 verify {
                     send(JSONObject().put("type", "hello").put("name", name).put("client", "Hero Dossier")
-                        .put("initiativeVersion", 1))
+                        .put("initiativeVersion", 1).put("combatVersion", 1))
                     onStatus(tr("Warte auf den Spielleiter…", "Waiting for the game master…"))
                     main.removeCallbacks(timeout)
                     main.postDelayed(timeout, 120000)
@@ -213,7 +217,7 @@ internal class TableConnection(
     }
 
     override fun onMessage(buffer: DataChannel.Buffer) {
-        if (buffer.binary || buffer.data.remaining() > 512) {
+        if (buffer.binary || buffer.data.remaining() > 16384) {
             post { close(tr("Ungültige Nachricht.", "Invalid data message.")) }
             return
         }
@@ -227,9 +231,22 @@ internal class TableConnection(
                         require(sentHello && !admitted)
                         supportsSheet = msg.optInt("sheetVersion") == 1
                         initiativeEnabled = msg.optInt("initiativeVersion") == 1
+                        combatEnabled = msg.optInt("combatVersion") == 1
                         admitted = true
                         main.removeCallbacks(timeout)
                         onStatus(tr("Verbunden", "Connected"))
+                    }
+                    "combat" -> {
+                        require(admitted && combatEnabled)
+                        val prompt = CombatPrompt.parse(text)
+                        val key = prompt.encounter + prompt.request
+                        if (prompt.kind == "cancel") {
+                            seenCombat.add(key)
+                            combatInbox.removeAll { it.encounter == prompt.encounter && it.request == prompt.request }
+                        } else if (seenCombat.add(key)) {
+                            require(combatInbox.size < 64)
+                            combatInbox.add(prompt)
+                        }
                     }
                     "initiative", "cancelInitiative" -> {
                         require(admitted && initiativeEnabled)
@@ -248,6 +265,16 @@ internal class TableConnection(
                     else -> close(tr("Unerwartete Nachricht vom Tisch.", "Unexpected table message."))
                 }
             }
+        }
+    }
+
+    fun finishCombat(prompt: CombatPrompt, fields: JSONObject? = null) {
+        if (closed || !admitted || combatPrompt != prompt) return
+        combatInbox.removeAt(0)
+        if (fields != null) {
+            fields.put("type","combatReply").put("encounter",prompt.encounter)
+                .put("request",prompt.request).put("kind",prompt.kind)
+            verify { send(fields) }
         }
     }
 
@@ -296,6 +323,8 @@ internal class TableConnection(
     private fun close(reason: String) {
         if (closed) return
         closed = true
+        combatInbox.clear()
+        seenCombat.clear()
         initiative = null
         admitted = false
         main.removeCallbacksAndMessages(null)
