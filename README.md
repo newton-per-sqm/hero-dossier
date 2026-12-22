@@ -25,12 +25,16 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 
 ## Join a master-mind table
 
-Hero Dossier 0.5.0 supports player names from your character, QR scanning, local table search and a live sheet for the game master. Solo play stays offline.
+Hero Dossier 0.6.0 adds targeted initiative prompts to the existing support for player names from your character, QR scanning, local table search and a live sheet for the game master. Solo play stays offline.
 
 1. Open a character and go to **Campaigns → Join master-mind**. The most recently opened character is preselected. Choose a different one if needed. Its name becomes your display name. Choose **No character** for a guest name.
 2. Scan the GM's QR code, paste the complete link, or choose **Find on Wi-Fi** and match the six-character table code. Search requires the GM to enable **List on Wi-Fi** on a trusted LAN. If multicast is unavailable, the QR code and link still work. Remote games require HTTPS.
 3. Check the destination, tap **Join table** and wait for approval. Joining reveals your network address to the other endpoint and may use a discovery service configured by the host. The game master sees new rolls, including skill or weapon names, individual dice, modifiers, target, total, outcome and reroll information. With a selected character, rolls for other characters stay local. Free rolls still go to the table.
 4. Optionally turn on **Share live sheet** after admission. The GM can see name, profession, HP, conditions, aptitudes, inspiration, skills, advantages, disadvantages, traits and weapons. The view omits notes, secrets, portraits, descriptions, internal IDs and past rolls. Turn sharing off to remove the view or select **Leave table** to disconnect. Sharing starts off for every new session. Switching screens does not switch the character shared with the GM.
+
+When the GM selects you for combat, **Initiative requested** appears in the app. Review the selected hero's Action value and situational modifier. Choose **Roll initiative**, enter a physical D10 and choose **Send result**, or decline so the GM can handle the seat. A guest without a linked hero enters Action manually. Only the die, Action, modifier, total, source and request identifiers go directly to the GM. This works independently of live sheet sharing. The GM can record damage in the encounter. Record confirmed HP changes on your own sheet.
+
+Older master-mind tables can still receive ordinary rolls. Use the character sheet's Initiative button when the GM asks for a manual roll.
 
 Camera access is requested only when scanning. The [embedded ZXing scanner](https://github.com/journeyapps/zxing-android-embedded) works locally. The app uses a [connected-device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) during an active connection attempt or session. Allow the optional notification for a shortcut to leave. A partial wake lock keeps the CPU available for up to four hours and releases on disconnect. This can increase battery use. [Android Doze](https://developer.android.com/training/monitoring-device-state/doze-standby) and device-specific restrictions can still interrupt network access.
 

@@ -58,6 +58,9 @@ internal class TableConnection(
         private set
     var supportsSheet by mutableStateOf(false)
         private set
+    private var initiativeEnabled = false
+    var initiative by mutableStateOf<InitiativePrompt?>(null)
+        private set
     var sharing by mutableStateOf(false)
     var backgroundUnavailable by mutableStateOf(false)
     var recovering by mutableStateOf(false)
@@ -190,7 +193,8 @@ internal class TableConnection(
             DataChannel.State.OPEN -> if (!sentHello) {
                 sentHello = true
                 verify {
-                    send(JSONObject().put("type", "hello").put("name", name).put("client", "Hero Dossier"))
+                    send(JSONObject().put("type", "hello").put("name", name).put("client", "Hero Dossier")
+                        .put("initiativeVersion", 1))
                     onStatus(tr("Warte auf den Spielleiter…", "Waiting for the game master…"))
                     main.removeCallbacks(timeout)
                     main.postDelayed(timeout, 120000)
@@ -222,9 +226,16 @@ internal class TableConnection(
                     "welcome" -> {
                         require(sentHello && !admitted)
                         supportsSheet = msg.optInt("sheetVersion") == 1
+                        initiativeEnabled = msg.optInt("initiativeVersion") == 1
                         admitted = true
                         main.removeCallbacks(timeout)
                         onStatus(tr("Verbunden", "Connected"))
+                    }
+                    "initiative", "cancelInitiative" -> {
+                        require(admitted && initiativeEnabled)
+                        val prompt = InitiativePrompt(msg.getString("encounter"), msg.getString("request"))
+                        if (msg.getString("type") == "initiative") initiative = prompt
+                        else if (initiative == prompt) initiative = null
                     }
                     "check" -> {
                         val id = msg.getInt("id")
@@ -238,6 +249,21 @@ internal class TableConnection(
                 }
             }
         }
+    }
+
+    fun answer(prompt: InitiativePrompt, result: RollRecord?, physical: Boolean) {
+        if (closed || initiative != prompt || !admitted) return
+        initiative = null
+        val reply = JSONObject().put("type", "initiativeResult")
+            .put("encounter", prompt.encounter).put("request", prompt.request)
+        if (result == null) reply.put("declined", true)
+        else {
+            val die = result.dice.single()
+            reply.put("die", die).put("physical", physical).put("modifier", result.modifier)
+                .put("action", result.value - die - result.modifier).put("value", result.value)
+            onRoll("Initiative · " + result.note)
+        }
+        verify { send(reply) }
     }
 
     fun updateSheet(sheet: LiveSheet?) {
@@ -270,6 +296,7 @@ internal class TableConnection(
     private fun close(reason: String) {
         if (closed) return
         closed = true
+        initiative = null
         admitted = false
         main.removeCallbacksAndMessages(null)
         socket?.cancel()

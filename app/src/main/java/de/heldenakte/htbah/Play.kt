@@ -274,4 +274,4 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
     }
 }
 
-private fun signed(value: Int): String = when { value > 0 -> "+ $value"; value < 0 -> "− ${-value.toLong()}"; else -> "" }
+internal fun signed(value: Int): String = when { value > 0 -> "+ $value"; value < 0 -> "− ${-value.toLong()}"; else -> "" }

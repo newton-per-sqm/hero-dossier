@@ -89,6 +89,11 @@ private fun HeldenApp(store: AppStore) {
     val current = store.hero(heroId)
     val table = LiveTable.current
     val linkedHero = store.hero(table?.heroId)
+    if (table != null && (table.heroId == null || linkedHero != null)) {
+        table.initiative?.let { prompt ->
+            key(table, prompt) { InitiativeDialog(table, prompt, linkedHero, store) }
+        }
+    }
     LaunchedEffect(table, linkedHero, table?.sharing) {
         if (table != null && table.heroId != null) {
             if (linkedHero == null) table.leave()
