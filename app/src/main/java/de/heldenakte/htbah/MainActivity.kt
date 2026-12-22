@@ -87,6 +87,14 @@ private fun HeldenApp(store: AppStore) {
     var settings by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     val current = store.hero(heroId)
+    val table = LiveTable.current
+    val linkedHero = store.hero(table?.heroId)
+    LaunchedEffect(table, linkedHero, table?.sharing) {
+        if (table != null && table.heroId != null) {
+            if (linkedHero == null) table.leave()
+            else table.updateSheet(if (table.sharing) linkedHero.liveSheet() else null)
+        }
+    }
     val edit: HeroEdit = { change -> heroId?.let { store.changeHero(it, change) } }
     val snackbars = remember { SnackbarHostState() }
     val notification = store.message
@@ -178,7 +186,7 @@ private fun HeldenApp(store: AppStore) {
                 "sheet" -> if (current != null) SheetScreen(current, edit, { openEditor(it) }, sheetTab, { sheetTab = it }, ::startRoll, { screen = "export" }) else Text(tr("Kein Charakter ausgewählt.", "No character selected."), Modifier.padding(16.dp))
                 "dice" -> key(request) { DiceScreen(request, store, ::startRoll, ::resetDice) }
                 "rules" -> RulesScreen(ruleId)
-                "campaign" -> CampaignScreen(store, ::openHero)
+                "campaign" -> CampaignScreen(store, current, ::openHero)
                 "export" -> if (current != null) ExportScreen(current, { language ->
                     pendingExport = current.id
                     pendingPdfLanguage = language

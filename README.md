@@ -25,14 +25,16 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 
 ## Join a master-mind table
 
-Hero Dossier 0.4.0 includes a native player. Solo play stays offline. The app uses the internet and network state permissions to connect when you explicitly join a table.
+Hero Dossier 0.5.0 supports player names from your character, QR scanning, local table search and a live sheet for the game master. Solo play stays offline.
 
-1. Ask the game master for the complete invitation link. Use HTTPS for remote games. On a trusted LAN, the host may also use a private IPv4 address over HTTP. A localhost link works only on the host device.
-2. Open **Campaigns → Join master-mind**, paste the invitation, choose a display name and tap **Join table**. Join only a trusted table. Joining reveals your network address to the other endpoint and may use a discovery service configured by the host.
-3. Wait for GM approval. The connection screen displays the direct network path and any automated D100 test responses. Return to the app to roll normally.
-4. While connected, every newly saved roll is shared with the GM, including custom skill and weapon names, individual dice, modifiers, target, total, outcome and reroll information where applicable. Your character file, private notes and earlier rolls remain local. Select **Leave table** on the dice screen or in Campaigns to stop sharing.
+1. Open a character and go to **Campaigns → Join master-mind**. The most recently opened character is preselected. Choose a different one if needed. Its name becomes your display name. Choose **No character** for a guest name.
+2. Scan the GM's QR code, paste the complete link, or choose **Find on Wi-Fi** and match the six-character table code. Search requires the GM to enable **List on Wi-Fi** on a trusted LAN. If multicast is unavailable, the QR code and link still work. Remote games require HTTPS.
+3. Check the destination, tap **Join table** and wait for approval. Joining reveals your network address to the other endpoint and may use a discovery service configured by the host. The game master sees new rolls, including skill or weapon names, individual dice, modifiers, target, total, outcome and reroll information. With a selected character, rolls for other characters stay local. Free rolls still go to the table.
+4. Optionally turn on **Share live sheet** after admission. The GM can see name, profession, HP, conditions, aptitudes, inspiration, skills, advantages, disadvantages, traits and weapons. The view omits notes, secrets, portraits, descriptions, internal IDs and past rolls. Turn sharing off to remove the view or select **Leave table** to disconnect. Sharing starts off for every new session. Switching screens does not switch the character shared with the GM.
 
-The lobby exchanges WebRTC connection details only. If a direct route fails, sharing stops. Rejoin using a valid invitation. The [master-mind test guide](https://github.com/newton-per-sqm/master-mind/blob/main/TESTING.md) covers the cross-client tests and limitations.
+Camera access is requested only when scanning. The [embedded ZXing scanner](https://github.com/journeyapps/zxing-android-embedded) works locally. The app uses a [connected-device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) during an active connection attempt or session. Allow the optional notification for a shortcut to leave. A partial wake lock keeps the CPU available for up to four hours and releases on disconnect. This can increase battery use. [Android Doze](https://developer.android.com/training/monitoring-device-state/doze-standby) and device-specific restrictions can still interrupt network access.
+
+The lobby exchanges WebRTC connection details only. During temporary connection loss the app waits up to 30 seconds for the direct path to recover. A failed or closed channel requires a fresh join. There is no gameplay relay. See the [master-mind test guide](https://github.com/newton-per-sqm/master-mind/blob/main/TESTING.md) for cross-client tests and limitations.
 
 ## Development
 
@@ -48,7 +50,7 @@ The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Run instrumenta
 
 ## Automated releases
 
-GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.4.0`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
+GitHub Actions runs unit tests and compiles the app and instrumentation tests on pushes and pull requests. A tag matching the version in `app/build.gradle.kts`, such as `v0.5.0`, builds, verifies and publishes a non-debuggable production APK with its SHA-256 checksum. Build, signing and publication run in separate jobs. Third-party actions and the Gradle distribution are pinned.
 
 The isolated signing job uses the original project's private key from the encrypted repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`, preserving update compatibility with earlier Heldenakte installations. It verifies the published signing certificate and rejects debuggable APKs. Local production builds can use the same ignored `.local-signing/debug.keystore`. Keep the key private and back it up securely.
 

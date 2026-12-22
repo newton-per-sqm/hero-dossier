@@ -40,6 +40,7 @@ private open class DescriptionObserver(private val failed: () -> Unit) : SdpObse
 internal class TableConnection(
     private val context: Context,
     private val name: String,
+    val heroId: String?,
     private val onStatus: (String) -> Unit,
     private val onRoute: (String) -> Unit,
     private val onRoll: (String) -> Unit,
@@ -55,6 +56,17 @@ internal class TableConnection(
     private var sentHello = false
     var admitted by mutableStateOf(false)
         private set
+    var supportsSheet by mutableStateOf(false)
+        private set
+    var sharing by mutableStateOf(false)
+    var backgroundUnavailable by mutableStateOf(false)
+    var recovering by mutableStateOf(false)
+        private set
+    private var desiredSheet: LiveSheet? = null
+    private var sheetRevision = 0
+    private val lost = Runnable {
+        close(tr("Verbindung verloren. Tritt mit einer gültigen Einladung erneut bei.", "Direct connection lost. Rejoin using an open invitation."))
+    }
     private var closed = false
     private var last = 0
     private var sequence = 0
@@ -142,6 +154,11 @@ internal class TableConnection(
     // A selected-pair event can precede the matching stats snapshot. Never send
     // during that gap. Bound the wait and fail immediately for a known relay.
     private fun verify(attempt: Int = 0, action: () -> Unit) {
+        if (closed) return
+        if (recovering) {
+            main.postDelayed({ verify(attempt, action) }, 300)
+            return
+        }
         pc?.getStats { report -> post {
             val stats = report.statsMap
             val transport = stats.values.firstOrNull { it.type == "transport" && it.members["selectedCandidatePairId"] != null }
@@ -150,11 +167,11 @@ internal class TableConnection(
             val remote = stats[pair?.get("remoteCandidateId") as? String]?.members?.get("candidateType") as? String
             if (local == "relay" || remote == "relay") {
                 close(tr("Weitergeleitete Verbindungen sind deaktiviert.", "Relayed connections are disabled."))
-            } else if (pair?.get("state") == "succeeded" && local in direct && remote in direct) {
+            } else if (!recovering && pair?.get("state") == "succeeded" && local in direct && remote in direct) {
                 onRoute(tr("Direkt · ", "Direct · ") + local + " ↔ " + remote)
                 action()
-            } else if (attempt < 10) {
-                main.postDelayed({ if (!closed) verify(attempt + 1, action) }, 100)
+            } else if (attempt < 100) {
+                main.postDelayed({ if (!closed) verify(attempt + 1, action) }, 300)
             } else {
                 close(tr("Direkte Verbindung konnte nicht bestätigt werden.", "Direct route could not be verified."))
             }
@@ -184,8 +201,10 @@ internal class TableConnection(
         }
     }
 
-    private fun send(msg: JSONObject) {
-        val bytes = ByteBuffer.wrap(msg.toString().toByteArray(Charsets.UTF_8))
+    private fun send(msg: JSONObject) = sendText(msg.toString())
+
+    private fun sendText(text: String) {
+        val bytes = ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8))
         check(channel?.send(DataChannel.Buffer(bytes, false)) == true)
     }
 
@@ -202,6 +221,7 @@ internal class TableConnection(
                 when (msg.getString("type")) {
                     "welcome" -> {
                         require(sentHello && !admitted)
+                        supportsSheet = msg.optInt("sheetVersion") == 1
                         admitted = true
                         main.removeCallbacks(timeout)
                         onStatus(tr("Verbunden", "Connected"))
@@ -220,8 +240,20 @@ internal class TableConnection(
         }
     }
 
+    fun updateSheet(sheet: LiveSheet?) {
+        if (!admitted || !supportsSheet || closed || desiredSheet == sheet) return
+        desiredSheet = sheet
+        val revision = ++sheetRevision
+        verify {
+            // A revocation or newer edit supersedes any pending routing check.
+            if (revision == sheetRevision && (sheet == null || sharing)) sendText(sheetMessage(sheet))
+        }
+    }
+
+    fun sharesRollsFor(id: String?) = id == null || heroId == null || heroId == id
+
     fun share(roll: RollRecord, sides: Int, bonus: Int, multiplier: Int) {
-        if (!admitted || closed) return
+        if (!admitted || closed || !sharesRollsFor(roll.heroId)) return
         verify {
             val payload = JSONObject().put("type", "roll").put("id", ++sequence)
                 .put("kind", roll.kind.name).put("name", roll.name.take(80))
@@ -250,8 +282,23 @@ internal class TableConnection(
 
     override fun onStateChange() = post { checkChannel() }
     override fun onConnectionChange(state: PeerConnectionState) = post {
-        if (state in setOf(PeerConnectionState.DISCONNECTED, PeerConnectionState.FAILED, PeerConnectionState.CLOSED))
-            close(tr("Verbindung verloren. Tritt mit einer gültigen Einladung erneut bei.", "Direct connection lost. Rejoin using an open invitation."))
+        when (state) {
+            PeerConnectionState.DISCONNECTED -> if (!recovering) {
+                recovering = true
+                onStatus(tr("Verbindung unterbrochen. Warte auf das Netzwerk …", "Connection interrupted. Waiting for the network…"))
+                main.postDelayed(lost, 30_000)
+            }
+            PeerConnectionState.CONNECTED -> if (recovering) {
+                recovering = false
+                main.removeCallbacks(lost)
+                verify {
+                    onStatus(if (admitted) tr("Verbunden", "Connected")
+                        else tr("Warte auf den Spielleiter…", "Waiting for the game master…"))
+                }
+            }
+            PeerConnectionState.FAILED, PeerConnectionState.CLOSED -> lost.run()
+            else -> Unit
+        }
     }
     override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) = post {
         if (sentHello) verify {}

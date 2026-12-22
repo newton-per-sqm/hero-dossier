@@ -133,11 +133,11 @@ fun ExportScreen(hero: Hero, pdf: (String) -> Unit, export: () -> Unit, onImport
 }
 
 @Composable
-fun CampaignScreen(store: AppStore, openHero: (Hero) -> Unit) {
+fun CampaignScreen(store: AppStore, current: Hero?, openHero: (Hero) -> Unit) {
     var tableOpen by rememberSaveable { mutableStateOf(false) }
     if (tableOpen) {
         BackHandler { tableOpen = false }
-        TableScreen { tableOpen = false }
+        TableScreen(store.data.heroes, current) { tableOpen = false }
         return
     }
     var active by remember { mutableStateOf<String?>(null) }

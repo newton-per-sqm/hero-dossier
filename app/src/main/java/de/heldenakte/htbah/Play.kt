@@ -202,7 +202,11 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
         Title(request.kind.title, hero?.displayName.orEmpty())
         LiveTable.current?.let { table ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Neue Würfe werden mit master-mind geteilt", "Sharing new rolls with master-mind"),
+                Text(when {
+                    !table.sharesRollsFor(request.heroId) -> tr("Anderer Charakter · nur lokal", "Different character · local only")
+                    table.recovering -> tr("Warte auf die Verbindung …", "Waiting for the connection…")
+                    else -> tr("Neue Würfe werden mit master-mind geteilt", "Sharing new rolls with master-mind")
+                },
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { table.leave() }) { Text(tr("Tisch verlassen", "Leave table")) }
             }
