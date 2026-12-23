@@ -97,13 +97,27 @@ fun Small(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun ExpandableHeader(expanded: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    // A pill clips the start of multiline labels as the button grows taller.
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraSmall,
+        contentPadding = PaddingValues(4.dp)
+    ) {
+        content()
+        Spacer(Modifier.width(8.dp))
+        Text(if (expanded) "−" else "+", fontSize = 20.sp)
+    }
+}
+
+@Composable
 fun Tip(title: String, text: String, extra: @Composable (() -> Unit)? = null) {
     var open by remember(title) { mutableStateOf(false) }
     Panel {
-        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        ExpandableHeader(open, onClick = { open = !open }) {
             Icon(Icons.Default.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            Text(if (open) "−" else "+", fontSize = 18.sp)
         }
         if (open) {
             Small(text)

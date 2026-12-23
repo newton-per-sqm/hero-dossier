@@ -39,6 +39,25 @@ class AppSmokeTest {
         compose.onNodeWithText(tr("Charakterbogen", "Character sheet")).assertExists()
     }
 
+    @Test fun ruleHeadersKeepBothLinesInsideTheButton() {
+        waitForCharacters()
+        compose.onNodeWithContentDescription(tr("Regeln", "Rules")).performClick()
+        for (rule in shortRules) {
+            val header = compose.onNode(hasClickAction() and hasText(rule.name))
+            header.performScrollTo()
+            val button = header.getUnclippedBoundsInRoot()
+            for (label in listOf(rule.name, rule.summary)) {
+                val bounds = compose.onNodeWithText(label, useUnmergedTree = true)
+                    .assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("Missing horizontal inset for $label", bounds.left > button.left && bounds.right < button.right)
+            }
+            header.performClick()
+            compose.onNodeWithText(rule.text).assertExists()
+            header.performClick()
+            compose.onNodeWithText(rule.text).assertDoesNotExist()
+        }
+    }
+
     @Test fun charactersRestoresSheetAndList() {
         waitForCharacters()
         val characters = compose.onNodeWithText(tr("Charaktere", "Characters"))

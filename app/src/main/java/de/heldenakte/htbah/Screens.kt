@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.text.DateFormat
 import java.util.Date
 
@@ -88,15 +87,14 @@ fun RulesScreen(initial: String?) {
         val found = shortRules.filter { (it.name + it.summary + it.text).contains(query, ignoreCase = true) }
         if (found.isEmpty()) Small(tr("Keine passende Regel gefunden.", "No matching rule found."))
         found.forEach { rule -> Panel {
-            TextButton(
-                onClick = { expanded = if (expanded == rule.id) null else rule.id },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraSmall,
-                contentPadding = PaddingValues(0.dp)
-            ) {
-                Column(Modifier.weight(1f)) { Text(rule.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Small(rule.summary) }; Text(if (expanded == rule.id) "−" else "+", fontSize = 20.sp)
+            val isExpanded = expanded == rule.id
+            ExpandableHeader(isExpanded, onClick = { expanded = if (isExpanded) null else rule.id }) {
+                Column(Modifier.weight(1f)) {
+                    Text(rule.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Small(rule.summary)
+                }
             }
-            if (expanded == rule.id) { Text(rule.text, style = MaterialTheme.typography.bodyMedium); Small(tr("Regelwerk · ${rule.page}", "Rulebook · ${rule.page}")) }
+            if (isExpanded) { Text(rule.text, style = MaterialTheme.typography.bodyMedium); Small(tr("Regelwerk · ${rule.page}", "Rulebook · ${rule.page}")) }
         } }
         HorizontalDivider()
         Small(tr("How to be a Hero e. V. und Wiki-Community · Grundlage: PDF-Regelwerk vom 21. Dezember 2026. Die zugrunde liegenden Wiki-Texte stehen unter CC BY-NC-SA 4.0. Kurzregeln sind eigenständig zusammengefasst. Heldenakte ist eine unabhängige App.", "How to be a Hero e. V. and the wiki community · Based on the PDF rulebook dated December 21, 2026. The underlying wiki texts are licensed CC BY-NC-SA 4.0. Quick rules are independently summarised. Hero Dossier is an independent app."))
