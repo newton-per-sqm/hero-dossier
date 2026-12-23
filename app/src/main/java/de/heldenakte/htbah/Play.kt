@@ -36,9 +36,10 @@ private val resultSaver = Saver<RollRecord?, String>(
     save = { AppJson.encodeToString(it) }, restore = { AppJson.decodeFromString(it) })
 
 @Composable
-fun SheetScreen(hero: Hero, edit: HeroEdit, openEditor: (Int) -> Unit, initialTab: Int, onTab: (Int) -> Unit,
+fun SheetScreen(hero: Hero, edit: HeroEdit, openEditor: (Int) -> Unit,
     roll: (RollRequest) -> Unit, onExport: () -> Unit) {
-    var group by remember(hero.id) { mutableStateOf(Group.HANDELN) }
+    var tab by rememberSaveable(hero.id) { mutableIntStateOf(0) }
+    var group by rememberSaveable(hero.id) { mutableStateOf(Group.HANDELN) }
     var lifeDialog by remember { mutableStateOf<Int?>(null) }
     var reset by remember { mutableStateOf(false) }
     var parade by remember { mutableStateOf(false) }
@@ -74,9 +75,9 @@ fun SheetScreen(hero: Hero, edit: HeroEdit, openEditor: (Int) -> Unit, initialTa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf(tr("Fähigkeiten", "Skills"), tr("Inventar", "Inventory"), tr("Profil", "Profile")).forEachIndexed { index, text -> FilterChip(selected = initialTab == index, onClick = { onTab(index) }, label = { Text(text, maxLines = 1) }, modifier = Modifier.weight(1f)) }
+            listOf(tr("Fähigkeiten", "Skills"), tr("Inventar", "Inventory"), tr("Profil", "Profile")).forEachIndexed { index, text -> FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(text, maxLines = 1) }, modifier = Modifier.weight(1f)) }
         }
-        when (initialTab) {
+        when (tab) {
             1 -> InventoryEditor(hero, edit,
                 attack = { item -> item.weapon?.let { w -> check(RollKind.ATTACK, item.name, Rules.attackGroup(hero, w), Rules.attackValue(hero, w), item) } },
                 damage = { item -> roll(RollRequest(RollKind.DAMAGE, hero.id, item.name, item = item)) })

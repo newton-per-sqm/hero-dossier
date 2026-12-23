@@ -25,13 +25,73 @@ class AppSmokeTest {
         keep.performClick()
     }
 
-    @Test fun createPlayAndExport() {
+    private fun waitForCharacters() {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(tr("Deine Charaktere", "Your characters")).assertExists()
-        compose.onNodeWithText(if (compose.onAllNodesWithText(tr("Beispielcharakter öffnen", "Open example character")).fetchSemanticsNodes().isNotEmpty()) tr("Beispielcharakter öffnen", "Open example character") else tr("Beispielcharakter hinzufügen", "Add example character")).performScrollTo().performClick()
+    }
+
+    private fun openExample() {
+        val first = tr("Beispielcharakter öffnen", "Open example character")
+        val add = tr("Beispielcharakter hinzufügen", "Add example character")
+        compose.onNode(hasText(first) or hasText(add)).performScrollTo().performClick()
         compose.onNodeWithText(tr("Charakterbogen", "Character sheet")).assertExists()
+    }
+
+    @Test fun charactersRestoresSheetAndList() {
+        waitForCharacters()
+        val characters = compose.onNodeWithText(tr("Charaktere", "Characters"))
+        val dice = compose.onNodeWithText(tr("Würfel", "Dice"))
+        val back = compose.onNodeWithContentDescription(tr("Zurück", "Back"))
+        val info = compose.onNodeWithContentDescription(tr("Regeln", "Rules"))
+        compose.onNodeWithText(tr("Regeln", "Rules")).assertDoesNotExist()
+        compose.onNodeWithContentDescription(tr("Einstellungen", "Settings")).assertIsDisplayed()
+        info.performClick()
+        compose.onNodeWithText(tr("Kurzregeln", "Quick rules")).assertIsDisplayed()
+        back.performClick()
+        openExample()
+
+        compose.onNodeWithText(tr("Inventar", "Inventory")).performScrollTo().performClick()
+        val damage = compose.onNodeWithContentDescription(tr("Schaden mit Revolver", "Damage with Revolver"))
+        damage.performScrollTo()
+        val position = damage.getUnclippedBoundsInRoot().top
+        damage.performClick()
+        compose.onNodeWithText(tr("Schadenswurf", "Damage roll")).assertExists()
+        characters.performClick()
+        damage.assertIsDisplayed()
+        assertEquals(position, damage.getUnclippedBoundsInRoot().top)
+        compose.onNodeWithText(tr("Kampagnen", "Campaigns")).performClick()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(tr("Deine Kampagnen", "Your campaigns")).fetchSemanticsNodes().isNotEmpty()
+        }
+        characters.performClick()
+        damage.assertIsDisplayed()
+        assertEquals(position, damage.getUnclippedBoundsInRoot().top)
+
+        compose.onNodeWithText(tr("Fähigkeiten", "Skills")).performScrollTo().performClick()
+        compose.onNodeWithText(tr("Wissen", "Knowledge")).performScrollTo().performClick()
+        dice.performClick()
+        characters.performClick()
+        compose.onNodeWithText(tr("Pflanzenkunde", "Botany")).assertExists()
+        compose.onNodeWithText(tr("Profil", "Profile")).performScrollTo().performClick()
+        info.performClick()
+        back.performClick()
+        characters.performClick()
+        compose.onNodeWithText(tr("Identität", "Identity")).assertExists()
+
+        back.performClick()
+        dice.performClick()
+        characters.performClick()
+        waitForCharacters()
+        openExample()
+        compose.onNodeWithText(tr("Klettern", "Climbing")).assertExists()
+    }
+
+    @Test fun createPlayAndExport() {
+        waitForCharacters()
+        openExample()
         compose.onNodeWithText(tr("Klettern", "Climbing")).performScrollTo().performClick()
         compose.onNodeWithText(tr("Fähigkeitsprobe", "Skill check")).assertExists()
         compose.onNodeWithText(tr("W100 würfeln", "Roll D100")).performScrollTo().performClick()

@@ -124,7 +124,7 @@ The proposal is a modern, restrained interface in the style of an illustrated ro
 | --- | --- | --- |
 | Character cards with portrait, name, profession and setting, plus a prominent New character action | Persistent remaining budget, cards for the three aptitude groups, input, bonus and final value per skill, plus Add skill | Portrait and compact status at the top, prominent HP and IP, tappable skills, tabs for game statistics, equipment and backstory |
 
-Bottom navigation provides Characters, Dice and Rules, and optionally Campaigns. In editing mode it gives way to step navigation with Back, progress and Next. On the character sheet, players switch between skills, equipment and profile.
+Bottom navigation provides Characters, Dice and Campaigns. Characters returns to the list or the open sheet, preserving the selected tab, aptitude group and scroll position. Back from a sheet returns to the list. The info icon opens the quick rules beside Settings on the list and beside Export on the sheet. In editing mode the bottom bar gives way to step navigation with Back, progress and Next.
 
 Calculations remain understandable while editing. Help and rule references appear when needed in dialogs or detail views. The portrait and essential character statistics provide continuity throughout creation and play.
 

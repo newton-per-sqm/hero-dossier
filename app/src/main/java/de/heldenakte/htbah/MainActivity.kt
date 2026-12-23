@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,20 +67,24 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class Destination(val id: String, val title: String, val icon: ImageVector)
-private val destinations: List<Destination> get() = listOf(Destination("home", tr("Charaktere", "Characters"), Icons.Default.Person), Destination("dice", tr("Würfel", "Dice"), Icons.Default.Star), Destination("rules", tr("Regeln", "Rules"), Icons.Default.List), Destination("campaign", tr("Kampagnen", "Campaigns"), Icons.Default.Home))
+private val destinations: List<Destination> get() = listOf(
+    Destination("home", tr("Charaktere", "Characters"), Icons.Default.Person),
+    Destination("dice", tr("Würfel", "Dice"), Icons.Default.Star),
+    Destination("campaign", tr("Kampagnen", "Campaigns"), Icons.Default.Home)
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HeldenApp(store: AppStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var screen by rememberSaveable { mutableStateOf("home") }
+    var destination by rememberSaveable { mutableStateOf("home") }
+    val characterState = rememberSaveableStateHolder()
+    // Keep the last hero available for table invites even after returning to the list.
     var heroId by rememberSaveable { mutableStateOf<String?>(null) }
-    var sheetTab by rememberSaveable { mutableIntStateOf(0) }
-    var returnTo by rememberSaveable { mutableStateOf("home") }
-    var ruleBack by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var ruleBack by rememberSaveable { mutableStateOf("home") }
     var ruleId by rememberSaveable { mutableStateOf<String?>(null) }
-    var diceBack by rememberSaveable { mutableStateOf<String?>(null) }
     var request by rememberSaveable(stateSaver = rollRequestSaver) { mutableStateOf(RollRequest()) }
     var portraitTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,6 +92,7 @@ private fun HeldenApp(store: AppStore) {
     var settings by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     val current = store.hero(heroId)
+    val screen = if (destination == "home" && sheetOpen && current != null) "sheet" else destination
     val table = LiveTable.current
     val linkedHero = store.hero(table?.heroId)
     if (table != null && (table.heroId == null || linkedHero != null)) {
@@ -107,23 +113,22 @@ private fun HeldenApp(store: AppStore) {
     val notification = store.message
     LaunchedEffect(notification) { if (notification != null) { snackbars.showSnackbar(notification); store.dismissMessage() } }
 
-    fun openHero(hero: Hero) { heroId = hero.id; sheetTab = 0; returnTo = "home"; screen = if (hero.approved) "sheet" else "editor" }
-    fun openEditor(step: Int, from: String = "sheet") { returnTo = from; edit { it.copy(editorStep = step) }; screen = "editor" }
-    fun openRule(id: String) { ruleBack = screen; ruleId = id; screen = "rules" }
-    fun startRoll(spec: RollRequest) { diceBack = if (screen == "dice") diceBack else screen; request = spec; screen = "dice" }
-    fun resetDice() { request = RollRequest(); diceBack = null; screen = "dice" }
-    fun navigate(id: String) { screen = id; if (id == "dice") resetDice(); if (id == "rules") { ruleId = null; ruleBack = null } }
+    fun openHero(hero: Hero) {
+        characterState.removeState("sheet")
+        heroId = hero.id
+        sheetOpen = hero.approved
+        destination = if (hero.approved) "home" else "editor"
+    }
+    fun openEditor(step: Int) { edit { it.copy(editorStep = step) }; destination = "editor" }
+    fun openRule(id: String?) { ruleBack = destination; ruleId = id; destination = "rules" }
+    fun startRoll(spec: RollRequest) { request = spec; destination = "dice" }
+    fun navigate(id: String) {
+        if (id == "dice") request = RollRequest()
+        destination = id
+    }
     fun back() {
-        screen = when (screen) {
-            "editor" -> returnTo
-            "sheet" -> "home"
-            "export" -> "sheet"
-            "rules" -> ruleBack ?: "home"
-            "dice" -> diceBack ?: "home"
-            else -> "home"
-        }
-        if (screen != "rules") ruleBack = null
-        if (screen != "dice") diceBack = null
+        if (screen == "sheet") sheetOpen = false
+        destination = if (screen == "rules") ruleBack else "home"
     }
     BackHandler(screen != "home") { back() }
     val portrait = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -166,32 +171,37 @@ private fun HeldenApp(store: AppStore) {
         if (uri != null && hero != null) scope.launch { runCatching { withContext(Dispatchers.IO) { val json = store.export(hero); context.contentResolver.openOutputStream(uri)?.use { it.write(json.encodeToByteArray()) } ?: error(tr("Datei konnte nicht geschrieben werden.", "Could not write the file.")) } }.onSuccess { store.notify(tr("Charakterpaket gespeichert.", "Character package saved.")) }.onFailure { store.notify(tr("Export fehlgeschlagen: ${it.localizedMessage}", "Export failed: ${it.localizedMessage}")) } }
     }
     val title = when (screen) { "editor" -> tr("Charakter erstellen", "Create character"); "sheet" -> tr("Charakterbogen", "Character sheet"); "export" -> tr("Teilen & Export", "Share & export"); "rules" -> tr("Regelwerk", "Rulebook"); "dice" -> tr("Würfel", "Dice"); "campaign" -> tr("Kampagnen", "Campaigns"); else -> tr("Heldenakte", "Hero Dossier") }
-    val showBack = screen in listOf("editor", "sheet", "export") || screen == "rules" && ruleBack != null || screen == "dice" && diceBack != null
+    val showBack = screen in listOf("editor", "sheet", "export", "rules") || screen == "dice" && request.kind != RollKind.FREE
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Scaffold(modifier = Modifier.imePadding(), topBar = {
         TopAppBar(title = { Column { Text(title); if (screen == "home") Small("HOW TO BE A HERO") } }, navigationIcon = {
             if (showBack) IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, tr("Zurück", "Back")) }
         }, actions = {
+            if (destination == "home") IconButton(onClick = { openRule(null) }) {
+                Icon(Icons.Default.Info, tr("Regeln", "Rules"))
+            }
             when (screen) {
                 "home" -> IconButton(onClick = { settings = true }) { Icon(Icons.Default.Settings, tr("Einstellungen", "Settings")) }
                 "editor" -> IconButton(onClick = { openRule(when (current?.editorStep) { 3 -> "ability"; 4 -> "traits"; 5 -> "combat"; else -> "quick" }) }) { Icon(Icons.Default.Info, tr("Regelhilfe", "Rules help")) }
-                "sheet" -> IconButton(onClick = { screen = "export" }) { Icon(Icons.Default.Share, "Export") }
+                "sheet" -> IconButton(onClick = { destination = "export" }) { Icon(Icons.Default.Share, "Export") }
                 "dice" -> IconButton(onClick = { openRule(if (request.kind in listOf(RollKind.ATTACK, RollKind.DAMAGE, RollKind.PARADE, RollKind.INITIATIVE)) "combat" else if (request.kind == RollKind.DISADVANTAGE) "traits" else "roll") }) { Icon(Icons.Default.Info, tr("Regelhilfe", "Rules help")) }
             }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
     }, bottomBar = {
-        if (!keyboardVisible && screen !in listOf("editor", "export") && !(screen == "rules" && ruleBack != null)) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-            destinations.forEach { dest -> NavigationBarItem(selected = screen == dest.id || dest.id == "home" && screen == "sheet", onClick = { navigate(dest.id) }, icon = { Icon(dest.icon, null) }, label = { Text(dest.title) }, colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)) }
+        if (!keyboardVisible && destination !in listOf("editor", "export", "rules")) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            destinations.forEach { dest -> NavigationBarItem(selected = destination == dest.id, onClick = { navigate(dest.id) }, icon = { Icon(dest.icon, null) }, label = { Text(dest.title) }, colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)) }
         }
     }, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
         Surface(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), color = MaterialTheme.colorScheme.background) {
             when (screen) {
                 "editor" -> if (current != null) EditorScreen(current, edit, { portraitTarget = current.id; portrait.launch(arrayOf("image/*")) }, {
-                    if (Rules.problems(current).isEmpty()) { edit { it.copy(approved = true, editorStep = 6) }; sheetTab = 0; screen = "sheet" }
+                    if (Rules.problems(current).isEmpty()) { edit { it.copy(approved = true, editorStep = 6) }; sheetOpen = true; destination = "home" }
                     else store.notify(tr("Prüfe zuerst die offenen Einträge.", "Resolve the outstanding entries first."))
                 }, ::openRule) else HomeScreen(store, { openHero(store.createHero()) }, ::openHero, { openHero(store.seedExample()) }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
-                "sheet" -> if (current != null) SheetScreen(current, edit, { openEditor(it) }, sheetTab, { sheetTab = it }, ::startRoll, { screen = "export" }) else Text(tr("Kein Charakter ausgewählt.", "No character selected."), Modifier.padding(16.dp))
-                "dice" -> key(request) { DiceScreen(request, store, ::startRoll, ::resetDice) }
+                "sheet" -> characterState.SaveableStateProvider("sheet") {
+                    SheetScreen(requireNotNull(current), edit, ::openEditor, ::startRoll) { destination = "export" }
+                }
+                "dice" -> key(request) { DiceScreen(request, store, ::startRoll) { navigate("dice") } }
                 "rules" -> RulesScreen(ruleId)
                 "campaign" -> CampaignScreen(store, current, ::openHero)
                 "export" -> if (current != null) ExportScreen(current, { language ->
@@ -199,7 +209,9 @@ private fun HeldenApp(store: AppStore) {
                     pendingPdfLanguage = language
                     pdfExport.launch("${safeFileName(current.displayName)}_HTBAH_$language.pdf")
                 }, { pendingExport = current.id; jsonExport.launch("${safeFileName(current.displayName)}.heldenakte.json") }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) else Text(tr("Kein Charakter ausgewählt.", "No character selected."), Modifier.padding(16.dp))
-                else -> HomeScreen(store, { openHero(store.createHero()) }, ::openHero, { openHero(store.seedExample()) }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
+                else -> characterState.SaveableStateProvider("home") {
+                    HomeScreen(store, { openHero(store.createHero()) }, ::openHero, { openHero(store.seedExample()) }, { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
+                }
             }
         }
     }

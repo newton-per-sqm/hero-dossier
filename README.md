@@ -4,6 +4,18 @@ An unofficial, offline-first Android character manager for the **How to be a Her
 
 [App concept](APP_CONCEPT.md) · [Download APK](https://github.com/newton-per-sqm/hero-dossier/releases/latest)
 
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/character-sheet.png"><img src="docs/screenshots/character-sheet.png" width="32%" alt="Mara Falk’s character sheet with hit points, aptitudes and skills"></a>
+  <a href="docs/screenshots/inventory.png"><img src="docs/screenshots/inventory.png" width="32%" alt="Inventory with weapon attacks, damage dice and equipment"></a>
+  <a href="docs/screenshots/dice-tray.png"><img src="docs/screenshots/dice-tray.png" width="32%" alt="Seven D10s on the tray for a critical hit with the revolver"></a>
+</p>
+
+Try the example character **Mara Falk**. Open **Inventory**, tap **Damage** under the revolver and roll the dice. Tap **Keep roll**, then **Characters** to return to the same spot in the inventory. Use the back arrow to return to the character list.
+
+The info icon opens the quick rules. Look next to **Settings** on the character list or next to **Export** on the sheet.
+
 ## Features
 
 - Seven-step character creator with contextual rules, point-allocation guidance and skill suggestions.

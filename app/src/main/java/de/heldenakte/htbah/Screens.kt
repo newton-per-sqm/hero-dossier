@@ -88,7 +88,12 @@ fun RulesScreen(initial: String?) {
         val found = shortRules.filter { (it.name + it.summary + it.text).contains(query, ignoreCase = true) }
         if (found.isEmpty()) Small(tr("Keine passende Regel gefunden.", "No matching rule found."))
         found.forEach { rule -> Panel {
-            TextButton(onClick = { expanded = if (expanded == rule.id) null else rule.id }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            TextButton(
+                onClick = { expanded = if (expanded == rule.id) null else rule.id },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraSmall,
+                contentPadding = PaddingValues(0.dp)
+            ) {
                 Column(Modifier.weight(1f)) { Text(rule.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Small(rule.summary) }; Text(if (expanded == rule.id) "−" else "+", fontSize = 20.sp)
             }
             if (expanded == rule.id) { Text(rule.text, style = MaterialTheme.typography.bodyMedium); Small(tr("Regelwerk · ${rule.page}", "Rulebook · ${rule.page}")) }
