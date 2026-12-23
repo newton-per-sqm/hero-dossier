@@ -80,7 +80,7 @@ private fun HeldenApp(store: AppStore) {
     var ruleBack by rememberSaveable { mutableStateOf<String?>(null) }
     var ruleId by rememberSaveable { mutableStateOf<String?>(null) }
     var diceBack by rememberSaveable { mutableStateOf<String?>(null) }
-    var request by remember { mutableStateOf(RollRequest()) }
+    var request by rememberSaveable(stateSaver = rollRequestSaver) { mutableStateOf(RollRequest()) }
     var portraitTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPdfLanguage by rememberSaveable { mutableStateOf(AppLocale.language) }

@@ -5,6 +5,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -12,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** A roll is prepared from the current sheet, with its source retained for follow-up actions. */
+@Serializable
 data class RollRequest(
     val kind: RollKind = RollKind.FREE,
     val heroId: String? = null,
@@ -24,6 +29,11 @@ data class RollRequest(
 ) {
     val isProbe: Boolean get() = kind in setOf(RollKind.SKILL, RollKind.GROUP, RollKind.ATTACK, RollKind.PARADE)
 }
+
+internal val rollRequestSaver = Saver<RollRequest, String>(
+    save = { AppJson.encodeToString(it) }, restore = { AppJson.decodeFromString(it) })
+private val resultSaver = Saver<RollRecord?, String>(
+    save = { AppJson.encodeToString(it) }, restore = { AppJson.decodeFromString(it) })
 
 @Composable
 fun SheetScreen(hero: Hero, edit: HeroEdit, openEditor: (Int) -> Unit, initialTab: Int, onTab: (Int) -> Unit,
@@ -144,11 +154,12 @@ private fun ProfilePanel(hero: Hero, edit: HeroEdit, openEditor: (Int) -> Unit, 
 fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> Unit, reset: () -> Unit) {
     val hero = store.hero(request.heroId)
     val rage = hero?.let { it.bloodRage && Rules.has(it, TraitEffect.BLOOD_RAGE) } == true
-    var modifier by remember(request) { mutableIntStateOf(0) }
-    var sides by remember(request) { mutableIntStateOf(100) }
-    var count by remember(request) { mutableIntStateOf(1) }
-    var critical by remember(request) { mutableStateOf(request.critical) }
-    var result by remember(request) { mutableStateOf<RollRecord?>(null) }
+    var modifier by rememberSaveable(request) { mutableIntStateOf(0) }
+    var sides by rememberSaveable(request) { mutableIntStateOf(100) }
+    var count by rememberSaveable(request) { mutableIntStateOf(1) }
+    var critical by rememberSaveable(request) { mutableStateOf(request.critical) }
+    var result by rememberSaveable(request, stateSaver = resultSaver) { mutableStateOf<RollRecord?>(null) }
+    var pending by rememberSaveable(request) { mutableStateOf<String?>(null) }
     val weapon = request.item?.weapon
     val appliedModifier = modifier + if (request.isProbe && rage) 20 else 0
     val target = if (request.isProbe) Rules.target(request.target, appliedModifier) else null
@@ -157,13 +168,10 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
     val canLucky = result != null && !rerolled && hero != null && Rules.has(hero, TraitEffect.LUCKY_CLUMSY) && !hero.luckyUsed
     fun doRoll(flash: Boolean = false, lucky: Boolean = false) {
         if ((flash && !canFlash) || (lucky && !canLucky)) return
+        pending = when { flash -> "flash"; lucky -> "lucky"; else -> "roll" }
+    }
+    fun recordFor(dice: List<Int>, flash: Boolean, lucky: Boolean): RollRecord {
         val prior = if (flash || lucky) result?.id else null
-        val dice = when {
-            request.isProbe || request.kind == RollKind.DISADVANTAGE -> Rules.roll(100)
-            request.kind == RollKind.INITIATIVE -> Rules.roll(10)
-            request.kind == RollKind.DAMAGE -> Rules.roll(10, weapon?.dice ?: 1)
-            else -> Rules.roll(sides, count)
-        }
         val outcome = when {
             request.isProbe -> Rules.outcome(dice.first(), target!!)
             request.kind == RollKind.DISADVANTAGE -> Rules.disadvantage(dice.first(), request.disadvantage?.value ?: -1)
@@ -182,10 +190,14 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
             request.kind == RollKind.INITIATIVE -> "${dice.first()} + ${request.target} ${signed(modifier)} = $value"
             else -> "${dice.sum()} ${signed(modifier)} = $value"
         }
-        val record = RollRecord(heroId = hero?.id, name = request.name, kind = request.kind, group = request.group, target = target,
+        return RollRecord(heroId = hero?.id, name = request.name, kind = request.kind, group = request.group, target = target,
             modifier = appliedModifier, dice = dice, value = value, outcome = outcome, criticalDamage = request.kind == RollKind.DAMAGE && critical,
             flash = flash, rerollOf = prior, note = note + if (lucky) tr(" · Glücklicher Tollpatsch", " · Lucky clumsy") else if (flash) tr(" · 1 GBP", " · 1 IP") else "")
-        if (store.addRoll(record, if (flash) request.group else null, lucky)) {
+    }
+    fun keep(record: RollRecord, lucky: Boolean) {
+        if (pending == null) return
+        pending = null
+        if (store.addRoll(record, if (record.flash) request.group else null, lucky)) {
             result = record
             LiveTable.current?.let { table ->
                 when (record.kind) {
@@ -197,6 +209,27 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
                 }
             }
         }
+    }
+    pending?.let { mode ->
+        val (faces, amount) = when (request.kind) {
+            RollKind.FREE -> sides to count
+            RollKind.INITIATIVE -> 10 to 1
+            RollKind.DAMAGE -> 10 to (weapon?.dice ?: 1)
+            else -> 100 to 1
+        }
+        val flash = mode == "flash"
+        val lucky = mode == "lucky"
+        DiceTray(request.kind.title, request.name + when {
+            target != null -> tr(" · Zielwert $target", " · Target $target")
+            request.kind == RollKind.DAMAGE && weapon != null -> " · " + weapon.formula
+            else -> ""
+        }, faces, amount, onCancel = { pending = null },
+            preview = { dice ->
+                val record = recordFor(dice, flash, lucky)
+                if (request.kind == RollKind.FREE) record.value.toString()
+                else if (record.outcome == Outcome.RESULT) record.note
+                else "${record.value} · ${record.outcome.title}"
+            }) { dice -> keep(recordFor(dice, flash, lucky), lucky) }
     }
     Page {
         Title(request.kind.title, hero?.displayName.orEmpty())

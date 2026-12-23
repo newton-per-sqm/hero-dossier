@@ -81,6 +81,8 @@ private fun CombatRollDialog(table: TableConnection, prompt: CombatPrompt, hero:
     var modifier by rememberSaveable { mutableStateOf("0") }
     var die by rememberSaveable { mutableStateOf("") }
     var damage by rememberSaveable { mutableStateOf("") }
+    var rolling by rememberSaveable { mutableStateOf(false) }
+    var hitDie by rememberSaveable { mutableIntStateOf(0) }
     val choice = options.getOrNull(selected) ?: CombatChoice(item, skill.toIntOrNull() ?: -1,
         if (attack) Weapon(dice = count.toIntOrNull() ?: 0, bonus = bonus.toIntOrNull() ?: 10001) else null)
     val weapon = choice.weapon
@@ -88,21 +90,21 @@ private fun CombatRollDialog(table: TableConnection, prompt: CombatPrompt, hero:
     val target = Rules.target(choice.value, (modifier.toIntOrNull() ?: 0) + if (rage) 20 else 0)
     val face = die.toIntOrNull() ?: 0
     val hits = listOf(Outcome.SUCCESS, Outcome.CRITICAL_SUCCESS)
-    val needsDice = manual && attack && face in 1..100 && Rules.outcome(face, target) in hits
+    fun needsDamage(value: Int) = attack && value in 1..100 && Rules.outcome(value, target) in hits
+    val damageStage = hitDie != 0
+    val opponentName = prompt.targets.getOrNull(opponent)
+    val description = listOfNotNull(choice.label, opponentName).joinToString(" → ")
     val values = damage.trim().split(Regex("[,\\s+]+")).map { it.toIntOrNull() ?: 0 }
     val valid = choice.value in 0..2100000 && choice.label.isNotBlank() &&
         (modifier.toIntOrNull() ?: 101) in -100..100 &&
         (!attack || (weapon != null && weapon.dice in 1..100 && weapon.bonus in -10000..10000)) &&
-        (!manual || face in 1..100) && (!needsDice || (values.size == weapon?.dice && values.all { it in 1..10 }))
+        (!manual || face in 1..100) && (!manual || !damageStage ||
+        (values.size == weapon?.dice && values.all { it in 1..10 }))
     fun decline() = table.finishCombat(prompt, JSONObject().put("declined", true))
 
-    fun submit() {
-        if (!valid || table.combatPrompt != prompt) return
-        val roll = if (manual) face else Rules.roll(100).single()
-        val dice = if (weapon != null && Rules.outcome(roll, target) in hits) {
-            if (manual) values else Rules.roll(10, weapon.dice)
-        } else emptyList()
-        val records = combatRecords(hero, choice, roll, target, dice, rage, prompt.targets.getOrNull(opponent))
+    fun submit(roll: Int, dice: List<Int>) {
+        if (!valid || table.combatPrompt != prompt || table.recovering) return
+        val records = combatRecords(hero, choice, roll, target, dice, rage, opponentName)
         if (!store.recordCombat(records)) return
         val reply = JSONObject().put("weapon", choice.label.trim().take(80)).put("value", target)
             .put("die", roll).put("physical", manual)
@@ -111,6 +113,51 @@ private fun CombatRollDialog(table: TableConnection, prompt: CombatPrompt, hero:
         table.finishCombat(prompt, reply)
         store.notify("${records.first().outcome.title} · $roll / $target" +
             (records.getOrNull(1)?.let { " · ${it.value} " + tr("Schaden", "damage") } ?: ""))
+    }
+
+    val sendLabel = tr("Ergebnis senden", "Send result")
+    val damageLabel = tr("Schaden würfeln", "Roll damage")
+    fun checkLabel(value: Int) = "$value / $target · ${Rules.outcome(value, target).title}"
+    if (rolling) {
+        if (damageStage && weapon != null) {
+            key("damage") {
+                DiceTray(RollKind.DAMAGE.title, "$description · ${weapon.formula}\n" + checkLabel(hitDie),
+                    10, weapon.dice, onCancel = null, enabled = !table.recovering,
+                    preview = { dice ->
+                        val loss = Rules.damage(dice, weapon.bonus, Rules.outcome(hitDie, target) == Outcome.CRITICAL_SUCCESS, rage)
+                        tr("$loss Schaden", "$loss damage")
+                    }, accept = { sendLabel }) { dice -> submit(hitDie, dice) }
+            }
+        } else {
+            DiceTray(if (attack) RollKind.ATTACK.title else RollKind.PARADE.title,
+                description + tr(" · Zielwert $target", " · Target $target"),
+                100, 1, onCancel = { rolling = false }, enabled = !table.recovering,
+                preview = { checkLabel(it.single()) },
+                accept = { if (needsDamage(it.single())) damageLabel else sendLabel }) { dice ->
+                if (needsDamage(dice.single())) hitDie = dice.single() else submit(dice.single(), emptyList())
+            }
+        }
+        return
+    }
+
+    if (damageStage) {
+        AlertDialog(onDismissRequest = {}, title = { Text(RollKind.DAMAGE.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(description)
+                    Text(checkLabel(hitDie))
+                    Text(weapon!!.formula, style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(damage, { damage = it.take(400) }, singleLine = true,
+                        label = { Text(tr("${weapon.dice} W10 einzeln, z. B. 4 7", "${weapon.dice} D10 values, e.g. 4 7")) })
+                    if (valid) {
+                        val loss = Rules.damage(values, weapon.bonus, Rules.outcome(hitDie, target) == Outcome.CRITICAL_SUCCESS, rage)
+                        Text(tr("$loss Schaden", "$loss damage"))
+                    }
+                }
+            }, confirmButton = {
+                Button(enabled = valid && !table.recovering, onClick = { submit(hitDie, values) }) { Text(sendLabel) }
+            })
+        return
     }
 
     AlertDialog(
@@ -137,15 +184,18 @@ private fun CombatRollDialog(table: TableConnection, prompt: CombatPrompt, hero:
                 CombatField(tr("Modifikator", "Modifier"), modifier, { modifier = it }, signed = true)
                 TableDiceChoice(manual) { manual = it }
                 if (manual) CombatField(tr("W100 (1–100)", "D100 (1–100)"), die, { die = it })
-                if (needsDice) OutlinedTextField(damage, { damage = it.take(400) }, singleLine = true,
-                    label = { Text(tr("${weapon?.dice} W10 einzeln, z. B. 4 7", "${weapon?.dice} D10 values, e.g. 4 7")) })
+                if (manual && face in 1..100) Text(checkLabel(face))
                 Small(tr("Die Spielleitung erhält deine Auswahl, die verwendeten Werte und die Würfe.",
                     "Your GM receives your selection, the values used and the rolls."))
             }
         },
         confirmButton = {
-            Button(enabled = valid && !table.recovering, onClick = { submit() }) {
-                Text(if (manual) tr("Ergebnis senden", "Send result") else if (attack)
+            Button(enabled = valid && !table.recovering, onClick = {
+                if (!manual) rolling = true
+                else if (needsDamage(face)) hitDie = face
+                else submit(face, emptyList())
+            }) {
+                Text(if (manual) { if (needsDamage(face)) damageLabel else sendLabel } else if (attack)
                     tr("Angriff würfeln", "Roll attack") else tr("Parade würfeln", "Roll parry"))
             }
         },

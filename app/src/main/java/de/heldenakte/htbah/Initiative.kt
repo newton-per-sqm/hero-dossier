@@ -29,6 +29,7 @@ internal data class InitiativePrompt(val encounter: String, val request: String)
 @Composable
 internal fun InitiativeDialog(table: TableConnection, prompt: InitiativePrompt, hero: Hero?, store: AppStore) {
     var manual by rememberSaveable { mutableStateOf(false) }
+    var rolling by rememberSaveable { mutableStateOf(false) }
     var die by rememberSaveable { mutableStateOf("") }
     var action by rememberSaveable { mutableStateOf("") }
     var modifier by rememberSaveable { mutableStateOf("0") }
@@ -38,6 +39,21 @@ internal fun InitiativeDialog(table: TableConnection, prompt: InitiativePrompt, 
     val valid = aptitude != null && aptitude in 0..2_100_000 && mod != null && mod in -100..100 &&
         (!manual || (face != null && face in 1..10))
     fun decline() = table.answer(prompt, null, false)
+    fun submit(value: Int) {
+        if (table.initiative != prompt || table.recovering || !valid) return
+        val roll = prompt.roll(hero?.id, value, aptitude!!, mod!!)
+        if (store.addRoll(roll)) {
+            table.answer(prompt, roll, manual)
+            store.notify("Initiative · " + roll.note)
+        }
+    }
+    if (rolling) {
+        DiceTray("Initiative", hero?.displayName ?: LiveTable.displayName, 10, 1,
+            onCancel = { rolling = false }, enabled = !table.recovering,
+            preview = { prompt.roll(hero?.id, it.single(), aptitude!!, mod!!).note },
+            accept = { tr("Ergebnis senden", "Send result") }) { submit(it.single()) }
+        return
+    }
     AlertDialog(
         onDismissRequest = { decline() },
         title = { Text(tr("Initiative angefordert", "Initiative requested")) },
@@ -58,13 +74,7 @@ internal fun InitiativeDialog(table: TableConnection, prompt: InitiativePrompt, 
         },
         confirmButton = {
             Button(enabled = valid && !table.recovering, onClick = {
-                if (table.initiative == prompt && valid) {
-                    val roll = prompt.roll(hero?.id, if (manual) face!! else Rules.roll(10).single(), aptitude!!, mod!!)
-                    if (store.addRoll(roll)) {
-                        table.answer(prompt, roll, manual)
-                        store.notify("Initiative · " + roll.note)
-                    }
-                }
+                if (manual) submit(face!!) else rolling = true
             }) { Text(if (manual) tr("Ergebnis senden", "Send result") else tr("Initiative würfeln", "Roll initiative")) }
         },
         dismissButton = { TextButton(onClick = { decline() }) { Text(tr("Aussetzen", "Decline")) } }

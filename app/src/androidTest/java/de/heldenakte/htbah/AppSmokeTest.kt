@@ -12,6 +12,19 @@ import java.io.File
 class AppSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    private fun useTray(notation: String, swipe: Boolean = false) {
+        val tray = compose.onNodeWithContentDescription(tr("Würfelbrett", "Dice tray") + " · " + notation)
+        tray.assertIsDisplayed()
+        val keep = compose.onNodeWithText(tr("Übernehmen", "Keep roll"))
+        keep.assertDoesNotExist()
+        if (swipe) tray.performTouchInput { swipeRight() }
+        else compose.onNodeWithText(tr("Werfen", "Throw")).performClick()
+        compose.waitUntil(8_000) {
+            compose.onAllNodesWithText(tr("Übernehmen", "Keep roll")).fetchSemanticsNodes().isNotEmpty()
+        }
+        keep.performClick()
+    }
+
     @Test fun createPlayAndExport() {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(tr("Neuer Charakter", "New character")).fetchSemanticsNodes().isNotEmpty()
@@ -22,12 +35,18 @@ class AppSmokeTest {
         compose.onNodeWithText(tr("Klettern", "Climbing")).performScrollTo().performClick()
         compose.onNodeWithText(tr("Fähigkeitsprobe", "Skill check")).assertExists()
         compose.onNodeWithText(tr("W100 würfeln", "Roll D100")).performScrollTo().performClick()
+        useTray(tr("1W100", "1D100"))
         compose.onNodeWithText(tr("Letzte Würfe", "Recent rolls")).assertExists()
         compose.onNodeWithContentDescription(tr("Zurück", "Back")).performClick()
         compose.onNodeWithText(tr("Inventar", "Inventory")).performScrollTo().performClick()
         compose.onNodeWithContentDescription(tr("Schaden mit Revolver", "Damage with Revolver")).performScrollTo().performClick()
         compose.onNodeWithText(tr("Schadenswurf", "Damage roll")).assertExists()
         compose.onNodeWithText(tr("7W10 würfeln", "Roll 7D10")).performScrollTo().performClick()
+        useTray(tr("7W10", "7D10"), swipe = true)
+        val latest = AppStore.shared(compose.activity.applicationContext).data.rolls.first()
+        assertEquals(RollKind.DAMAGE, latest.kind)
+        assertEquals(7, latest.dice.size)
+        assertEquals(latest.dice.sum(), latest.value)
         compose.onNodeWithText(tr("Schadenswurf", "Damage roll")).assertExists()
         compose.onNodeWithContentDescription(tr("Zurück", "Back")).performClick()
         compose.onNodeWithContentDescription("Export").performClick()

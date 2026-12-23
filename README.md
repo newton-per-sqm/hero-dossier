@@ -23,9 +23,17 @@ The app works offline and stores data on your device. Settings allow you to sele
 
 Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/releases) and open it on Android 8 (API 26) or newer. Android may ask you to allow installation from the application you downloaded it with.
 
+## Roll on the dice tray
+
+Hero Dossier 0.7.2 opens a dice tray for digital rolls, including skill checks, rerolls, initiative, attacks, parries and damage. Hold the phone comfortably for a moment, then shake gently to throw. Tilt the phone to move dice across the felt. A swipe sets the direction of a throw. Tapping the tray or **Throw** also works without a sensor. The **Motion** switch remembers your preference on this device.
+
+The gold D10 gives the tens on percentile rolls. The ivory D10 gives the units. A double zero counts as 100. Each throw samples the dice once. Movement controls the animation and collisions independently of the result. The app reads acceleration only with the tray active in the foreground. Sensor readings stay on the device.
+
+Review the individual dice before choosing **Keep roll** or **Send result**. An attack that hits needs a second throw. Choose **Roll damage**, then throw the weapon's D10s. The app applies bonuses, critical hits and blood rage after the roll. A miss or a parry needs no damage dice.
+
 ## Join a master-mind table
 
-Hero Dossier 0.7.1 shows **Game mode 3 · Connected play** when you join a Master Mind 0.3.2 table. Each initiative, attack and parry request starts with **Digital** selected. Choose **Physical dice** to enter a roll for that request. The GM can include paper players in the same combat. Free play and guided play run locally on the GM's computer and require no phone. Solo play stays offline.
+Hero Dossier shows **Game mode 3 · Connected play** when you join a Master Mind 0.3.2 table. Each initiative, attack and parry request starts with **Digital** selected. Choose **Physical dice** to enter a roll for that request. The GM can include paper players in the same combat. Free play and guided play run locally on the GM's computer and require no phone. Solo play stays offline.
 
 1. Open a character and go to **Campaigns → Join master-mind**. The most recently opened character is preselected. Choose a different one if needed. Its name becomes your display name. Choose **No character** for a guest name.
 2. Scan the GM's QR code, paste the complete link, or choose **Find on Wi-Fi** and match the six-character table code. Search requires the GM to enable **List on Wi-Fi** on a trusted LAN. If multicast is unavailable, the QR code and link still work. Remote games require HTTPS.
@@ -40,7 +48,7 @@ Older master-mind tables can still receive ordinary rolls. Use the character she
 
 On your turn, choose an opponent from the names the GM has shared. Pick a weapon from the inventory of the character you joined with or fight unarmed. The app uses the weapon's linked skill or aptitude. Set any situational modifier, then roll digitally or enter a physical D100 and the individual damage dice on a hit. For an incoming attack, the GM can ask you to parry. Choose Action or a relevant skill, or pass.
 
-The GM receives your selection, adjusted check value, applicable damage formula and rage flag, and dice over the direct connection. Live sheet sharing remains optional. The GM reviews your attack and sends the confirmed result back to you.
+On a hit, the app keeps your D100, weapon and target while you roll damage. Physical dice also require the individual damage rolls. When you tap **Send result**, the GM receives one response with your selection, adjusted check value, applicable damage formula and rage flag, and dice over the direct connection. Live sheet sharing remains optional. The GM reviews your attack and sends the confirmed result back to you.
 
 If you take damage, check the proposed HP change. **Apply damage** updates the linked character only when the starting HP match your sheet. The confirmed amount already includes trait effects. **Record manually** leaves your HP unchanged. If the GM reverses the action, check your sheet and correct it if needed.
 
