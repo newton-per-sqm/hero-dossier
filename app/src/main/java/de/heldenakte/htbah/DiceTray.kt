@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -65,6 +67,7 @@ internal fun DiceTray(
     onCancel: (() -> Unit)?, enabled: Boolean = true,
     preview: (List<Int>) -> String,
     accept: (List<Int>) -> String = { tr("Übernehmen", "Keep roll") },
+    onReroll: ((List<Int>) -> Boolean)? = null,
     onResult: (List<Int>) -> Unit
 ) {
     // Restore the exact throw after rotation, including the time between attack and damage.
@@ -73,6 +76,7 @@ internal fun DiceTray(
     val context = LocalContext.current
     val settings = remember(context) { context.getSharedPreferences("dice-tray", Context.MODE_PRIVATE) }
     var useMotion by rememberSaveable { mutableStateOf(settings.getBoolean("motion", true)) }
+    var soundOn by rememberSaveable { mutableStateOf(settings.getBoolean("sound", true)) }
     val tray = remember { DiceMotion(if (sides == 100) 2 * count else count) }
     val renderer = remember { DiceRenderer(sides) }
     val ready = rolled == null
@@ -89,7 +93,13 @@ internal fun DiceTray(
             resumed = true
             onPauseOrDispose { resumed = false }
         }
-        val active = resumed && LocalWindowInfo.current.isWindowFocused && !settled
+        val focused = resumed && LocalWindowInfo.current.isWindowFocused
+        val sounds = remember { DiceSounds() }
+        DisposableEffect(focused, soundOn, context) {
+            if (focused && soundOn) sounds.open(context)
+            onDispose { sounds.close() }
+        }
+        val active = focused && !settled
         val motion = remember(active, useMotion) { TrayMotion() }
         val frame = remember { mutableIntStateOf(0) }
         fun launch(x: Float, y: Float) {
@@ -112,7 +122,8 @@ internal fun DiceTray(
                     continue
                 }
                 val now = withFrameNanos { it }
-                tray.step(if (last == 0L) .016f else (now - last) * 1e-9f, motion.tiltX, motion.tiltY)
+                val hit = tray.step(if (last == 0L) .016f else (now - last) * 1e-9f, motion.tiltX, motion.tiltY)
+                if (hit != null) sounds.play(hit)
                 frame.intValue++
                 last = now
             }
@@ -166,6 +177,13 @@ internal fun DiceTray(
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis)
                             }
+                            IconToggleButton(checked = soundOn, onCheckedChange = { enabled ->
+                                soundOn = enabled
+                                settings.edit { putBoolean("sound", enabled) }
+                            }) {
+                                Icon(painterResource(if (soundOn) R.drawable.ic_dice_sound else R.drawable.ic_dice_mute),
+                                    tr("Würfelton", "Dice sound"))
+                            }
                             if (cancel != null) IconButton(onClick = { if (rolled == null) cancel() }) {
                                 Icon(Icons.Default.Close, tr("Abbrechen", "Cancel"))
                             }
@@ -195,22 +213,36 @@ internal fun DiceTray(
                                     }
                                     if (hasSensor && ready) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Small(tr("Sensor", "Motion"))
-                                        Switch(useMotion, {
-                                            useMotion = it
-                                            settings.edit().putBoolean("motion", it).apply()
+                                        Switch(useMotion, { enabled ->
+                                            useMotion = enabled
+                                            settings.edit { putBoolean("motion", enabled) }
                                         }, modifier = Modifier.semantics { contentDescription = tr("Bewegungssensor", "Motion sensor") })
                                     }
                                 }
                             }
                         }
-                        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                            enabled = enabled && (ready || settled),
-                            onClick = {
-                                if (settled && dice != null) onResult(dice)
-                                else launch(.15f,-.85f)
-                            }) {
-                            Text(if (settled && dice != null) accept(dice) else if (ready) tr("Werfen", "Throw")
-                                else tr("Würfelt …", "Rolling dice…"))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val action = Modifier.weight(1f).heightIn(min = 50.dp)
+                            if (settled && dice != null && onReroll != null) {
+                                OutlinedButton(modifier = action, enabled = enabled,
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    onClick = {
+                                        if (settled && onReroll(dice)) {
+                                            settled = false
+                                            rolled = Rules.roll(sides, count).toIntArray()
+                                            tray.throwAgain()
+                                        }
+                                    }) { Text(tr("Nachwürfeln", "Reroll")) }
+                            }
+                            Button(modifier = action, enabled = enabled && (ready || settled),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                onClick = {
+                                    if (settled && dice != null) onResult(dice)
+                                    else launch(.15f,-.85f)
+                                }) {
+                                Text(if (settled && dice != null) accept(dice) else if (ready) tr("Werfen", "Throw")
+                                    else tr("Würfelt …", "Rolling dice…"))
+                            }
                         }
                     }
                 }

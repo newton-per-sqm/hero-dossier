@@ -2,6 +2,7 @@ package de.heldenakte.htbah
 
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -22,6 +23,7 @@ class AppSmokeTest {
         compose.waitUntil(8_000) {
             compose.onAllNodesWithText(tr("Übernehmen", "Keep roll")).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText(tr("Nachwürfeln", "Reroll")).assertDoesNotExist()
         keep.performClick()
     }
 
@@ -106,6 +108,52 @@ class AppSmokeTest {
         waitForCharacters()
         openExample()
         compose.onNodeWithText(tr("Klettern", "Climbing")).assertExists()
+    }
+
+    @Test fun freeRerollsKeepTheTrayAndRecordEachThrowOnce() {
+        waitForCharacters()
+        val store = AppStore.shared(compose.activity.applicationContext)
+        val previous = store.data.rolls.firstOrNull()?.id
+        compose.onNodeWithText(tr("Würfel", "Dice")).performClick()
+        compose.onNodeWithText(tr("W6", "D6")).performClick()
+        compose.onNodeWithText(tr("Anzahl", "Number")).performTextReplacement("3")
+        compose.onNodeWithText(tr("Modifikator", "Modifier")).performTextReplacement("4")
+        compose.onNodeWithText(tr("3W6 würfeln", "Roll 3D6")).performScrollTo().performClick()
+        val sound = compose.onNodeWithContentDescription(tr("Würfelton", "Dice sound"))
+        fun soundState() = sound.fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
+        val wasOn = soundState()
+        sound.performClick()
+        val again = tr("Nachwürfeln", "Reroll")
+        fun waitForThrow() {
+            compose.waitUntil(8_000) { compose.onAllNodesWithText(again).fetchSemanticsNodes().isNotEmpty() }
+        }
+        compose.onNodeWithText(again).assertDoesNotExist()
+        compose.onNodeWithText(tr("Werfen", "Throw")).performClick()
+        waitForThrow()
+        compose.onNodeWithText(again).performClick()
+        waitForThrow()
+        compose.activityRule.scenario.recreate()
+        waitForThrow()
+        compose.onNodeWithText(again).performClick()
+        waitForThrow()
+        compose.onNodeWithText(tr("Übernehmen", "Keep roll")).performClick()
+        compose.waitForIdle()
+        val records = store.data.rolls.takeWhile { it.id != previous }
+        assertEquals(3, records.size)
+        assertNull(records.last().rerollOf)
+        assertEquals(records[2].id, records[1].rerollOf)
+        assertEquals(records[1].id, records[0].rerollOf)
+        for (r in records) {
+            assertEquals(RollKind.FREE, r.kind)
+            assertFalse(r.flash)
+            assertEquals(3, r.dice.size)
+            assertTrue(r.dice.all { it in 1..6 })
+            assertEquals(r.dice.sum() + 4, r.value)
+        }
+        compose.onNodeWithText(tr("3W6 würfeln", "Roll 3D6")).performScrollTo().performClick()
+        assertNotEquals(wasOn, soundState())
+        sound.performClick()
+        compose.onNodeWithContentDescription(tr("Abbrechen", "Cancel")).performClick()
     }
 
     @Test fun createPlayAndExport() {

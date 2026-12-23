@@ -63,6 +63,9 @@ internal class TrayMotion {
 internal fun trayFaces(sides: Int, rolls: List<Int>): List<Int> =
     if (sides == 100) rolls.flatMap { listOf(it / 10 % 10, it % 10) } else rolls
 
+internal enum class Contact { FELT, RAIL, DICE, ROLL }
+internal data class DiceImpact(val contact: Contact, val strength: Float, val x: Float)
+
 /** Physics uses a fixed 4:3 playing area. Only Rules.roll chooses the scoring faces. */
 internal class DiceMotion(count: Int) {
     companion object {
@@ -80,6 +83,7 @@ internal class DiceMotion(count: Int) {
         var yaw = 0f
         var spin = 0f
         var twist = 0f
+        var rollAngle = 0f
     }
 
     private val columns = ceil(sqrt(count * WIDTH / HEIGHT)).toInt().coerceIn(1, count)
@@ -96,6 +100,14 @@ internal class DiceMotion(count: Int) {
     var launched = false
         private set
     val stopped get() = age >= DURATION
+    private var nextSound = 0f
+    private var impact: DiceImpact? = null
+
+    // Keep the strongest contact per frame and limit bursts even for 100 percentile dice.
+    private fun contact(kind: Contact, strength: Float, x: Float) {
+        if (!launched || age < nextSound || strength <= (impact?.strength ?: .10f)) return
+        impact = DiceImpact(kind, strength.coerceAtMost(1f), x.coerceIn(0f, WIDTH))
+    }
 
     fun launch(dx: Float, dy: Float, random: Random = Random.Default) {
         if (launched) return
@@ -110,8 +122,19 @@ internal class DiceMotion(count: Int) {
         }
     }
 
-    fun step(seconds: Float, tiltX: Float, tiltY: Float) {
-        if (stopped || seconds <= 0f) return
+    fun throwAgain() {
+        // Keep the settled positions. After an activity restart the tray starts at rest.
+        if (launched && !stopped) return
+        age = 0f
+        nextSound = 0f
+        launched = false
+        for (body in bodies) body.rollAngle = 0f
+        launch(.15f, -.85f)
+    }
+
+    fun step(seconds: Float, tiltX: Float, tiltY: Float): DiceImpact? {
+        if (stopped || seconds <= 0f) return null
+        impact = null
         val steps = ceil(seconds.coerceAtMost(.08f) * 120).toInt()
         val dt = seconds.coerceAtMost(.08f) / steps
         repeat(steps) {
@@ -124,18 +147,30 @@ internal class DiceMotion(count: Int) {
                 b.x += b.vx * dt
                 b.y += b.vy * dt
                 if (launched) {
+                    val remaining = ((DURATION - age) / .48f).coerceIn(0f, 1f)
+                    val pitchSpeed = b.vy / radius + b.twist
+                    val yawSpeed = b.vx / radius + 12f
                     b.vz -= 980 * dt
                     b.z += b.vz * dt
                     if (b.z < 0f) {
                         b.z = 0f
+                        if (b.vz < -32f) contact(Contact.FELT, -b.vz / 300f, b.x)
                         b.vz = if (b.vz < -32f) -b.vz * .43f else 0f
+                        if (b.vz == 0f) {
+                            // A soft edge tap per quarter turn on the felt, fading as the die settles.
+                            val speed = sqrt(pitchSpeed * pitchSpeed + yawSpeed * yawSpeed) * remaining
+                            b.rollAngle += speed * dt
+                            if (b.rollAngle >= PI.toFloat() / 2) {
+                                b.rollAngle %= PI.toFloat() / 2
+                                contact(Contact.ROLL, (speed / 65f).coerceAtMost(.38f), b.x)
+                            }
+                        }
                     }
-                    b.pitch += (b.vy / radius + b.twist) * dt
-                    b.yaw += (b.vx / radius + 12f) * dt
+                    b.pitch += pitchSpeed * dt
+                    b.yaw += yawSpeed * dt
                     b.spin += b.twist * dt
                     b.twist *= exp(-dt * 1.6f)
                     // Guide each die to the nearest full rotation as it comes to rest.
-                    val remaining = ((DURATION - age) / .48f).coerceIn(0f, 1f)
                     if (remaining < 1f) {
                         val align = max(0f, 1f - 3 * dt / (.48f * remaining + dt))
                         b.pitch = wrap(b.pitch) * align
@@ -150,16 +185,20 @@ internal class DiceMotion(count: Int) {
             for (i in bodies.indices) for (j in 0 until i) collide(bodies[i], bodies[j])
             for (b in bodies) walls(b)
         }
+        if (impact != null) nextSound = age + .055f
+        return impact
     }
 
     private fun wrap(angle: Float) = angle - 6.2831855f * round(angle / 6.2831855f)
 
     private fun walls(b: Body) {
         if (b.x < radius || b.x > WIDTH - radius) {
+            contact(Contact.RAIL, (if (b.x < radius) -b.vx else b.vx) / 950f, b.x)
             b.vx = abs(b.vx) * if (b.x < radius) .66f else -.66f
             b.x = b.x.coerceIn(radius, WIDTH - radius)
         }
         if (b.y < radius || b.y > HEIGHT - radius) {
+            contact(Contact.RAIL, (if (b.y < radius) -b.vy else b.vy) / 950f, b.x)
             b.vy = abs(b.vy) * if (b.y < radius) .66f else -.66f
             b.y = b.y.coerceIn(radius, HEIGHT - radius)
         }
@@ -179,6 +218,7 @@ internal class DiceMotion(count: Int) {
         b.x += nx * shift
         b.y += ny * shift
         val impulse = ((a.vx - b.vx) * nx + (a.vy - b.vy) * ny).coerceAtLeast(0f) * .84f
+        contact(Contact.DICE, impulse / 1000f, (a.x + b.x) * .5f)
         a.vx -= impulse * nx
         a.vy -= impulse * ny
         b.vx += impulse * nx

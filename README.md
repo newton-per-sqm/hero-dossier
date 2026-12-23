@@ -39,6 +39,10 @@ Download the APK from [Releases](https://github.com/newton-per-sqm/hero-dossier/
 
 Hero Dossier opens a dice tray for digital rolls, including skill checks, rerolls, initiative, attacks, parries and damage. Hold the phone comfortably for a moment, then shake gently to throw. Tilt the phone to move dice across the felt. A swipe sets the direction of a throw. Tapping the tray or **Throw** also works without a sensor. The **Motion** switch remembers your preference on this device.
 
+For a free roll, tap **Reroll** to throw the same dice again with the same modifier. **Reroll** records the current result before the next throw. **Keep roll** records the last result and closes the tray. A connected game master sees each recorded throw.
+
+The speaker button remembers your sound preference on this device. Soft taps follow the dice as they roll over the felt, bounce off the rails and hit each other.
+
 The gold D10 gives the tens on percentile rolls. The ivory D10 gives the units. A double zero counts as 100. Each throw samples the dice once. Movement controls the animation and collisions independently of the result. The app reads acceleration only with the tray active in the foreground. Sensor readings stay on the device.
 
 Review the individual dice before choosing **Keep roll** or **Send result**. An attack that hits needs a second throw. Choose **Roll damage**, then throw the weapon's D10s. The app applies bonuses, critical hits and blood rage after the roll. A miss or a parry needs no damage dice.

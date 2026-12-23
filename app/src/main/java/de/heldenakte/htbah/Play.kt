@@ -172,7 +172,8 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
         pending = when { flash -> "flash"; lucky -> "lucky"; else -> "roll" }
     }
     fun recordFor(dice: List<Int>, flash: Boolean, lucky: Boolean): RollRecord {
-        val prior = if (flash || lucky) result?.id else null
+        val freeReroll = pending == "reroll"
+        val prior = if (flash || lucky || freeReroll) result?.id else null
         val outcome = when {
             request.isProbe -> Rules.outcome(dice.first(), target!!)
             request.kind == RollKind.DISADVANTAGE -> Rules.disadvantage(dice.first(), request.disadvantage?.value ?: -1)
@@ -193,13 +194,19 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
         }
         return RollRecord(heroId = hero?.id, name = request.name, kind = request.kind, group = request.group, target = target,
             modifier = appliedModifier, dice = dice, value = value, outcome = outcome, criticalDamage = request.kind == RollKind.DAMAGE && critical,
-            flash = flash, rerollOf = prior, note = note + if (lucky) tr(" · Glücklicher Tollpatsch", " · Lucky clumsy") else if (flash) tr(" · 1 GBP", " · 1 IP") else "")
+            flash = flash, rerollOf = prior, note = note + when {
+                lucky -> tr(" · Glücklicher Tollpatsch", " · Lucky clumsy")
+                flash -> tr(" · 1 GBP", " · 1 IP")
+                freeReroll -> tr(" · Nachwurf", " · Reroll")
+                else -> ""
+            })
     }
-    fun keep(record: RollRecord, lucky: Boolean) {
-        if (pending == null) return
+    fun keep(record: RollRecord, lucky: Boolean, again: Boolean = false): Boolean {
+        if (pending == null) return false
         pending = null
         if (store.addRoll(record, if (record.flash) request.group else null, lucky)) {
             result = record
+            if (again) pending = "reroll"
             LiveTable.current?.let { table ->
                 when (record.kind) {
                     RollKind.FREE -> table.share(record, sides, modifier, 1)
@@ -209,7 +216,9 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
                     else -> table.share(record, 100, appliedModifier, 1)
                 }
             }
+            return true
         }
+        return false
     }
     pending?.let { mode ->
         val (faces, amount) = when (request.kind) {
@@ -225,6 +234,9 @@ fun DiceScreen(request: RollRequest, store: AppStore, follow: (RollRequest) -> U
             request.kind == RollKind.DAMAGE && weapon != null -> " · " + weapon.formula
             else -> ""
         }, faces, amount, onCancel = { pending = null },
+            onReroll = if (request.kind == RollKind.FREE) { dice ->
+                keep(recordFor(dice, false, false), lucky = false, again = true)
+            } else null,
             preview = { dice ->
                 val record = recordFor(dice, flash, lucky)
                 if (request.kind == RollKind.FREE) record.value.toString()
